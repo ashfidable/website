@@ -82,7 +82,7 @@ export function PreviewButton({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className={`grid size-8 cursor-pointer place-items-center rounded-md text-base text-site-muted transition-colors hover:bg-site-card-hover hover:text-site-foreground disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-site-muted ${focusRing}`}
+      className={`grid size-8 cursor-pointer select-none place-items-center rounded-md text-base text-site-muted transition-colors hover:bg-site-card-hover hover:text-site-foreground active:bg-site-card-hover active:text-site-foreground pointer-coarse:size-11 pointer-coarse:text-lg disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-site-muted ${focusRing}`}
     >
       <Icon name={icon} />
     </button>

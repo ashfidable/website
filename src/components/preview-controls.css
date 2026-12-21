@@ -41,3 +41,19 @@
   border-radius: 50%;
   background: var(--color-heading-text);
 }
+
+/* A finger needs a bigger target than a mouse does. */
+@media (pointer: coarse) {
+  .preview-slider {
+    height: 32px;
+  }
+  .preview-slider::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+    margin-top: -8px;
+  }
+  .preview-slider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+  }
+}
