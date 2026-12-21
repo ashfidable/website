@@ -1,5 +1,5 @@
 ---
-title: Toon water with a floating crate
+title: Toon water shader
 description: Stylized water with flat colors, foam, ripples, and a crate that really floats. Includes code for Three.js, Unity, and Godot.
 published_time: 2026-10-31
 category: development
@@ -15,32 +15,64 @@ tags:
 import { CodeTab, CodeTabs } from "$components/code-tabs";
 import { ToonWater } from "$components/toon-water";
 
-This is the kind of water I'd use in a small stylized game. Grab the crate and throw it, or hold it under and let go. Tap the water to make ripples, and watch them push the crate around.
+This is the kind of water I'd use in a small stylized game. Poke it and it **ripples**. Drop a crate in and it **floats**.
 
 <ToonWater />
 
+Things to try:
+
+- **Grab the crate** and throw it.
+- **Hold the crate under** and let go.
+- **Tap the water** to make ripples, and watch them push the crate around.
+- **Drag anywhere else** to look around.
+
 ## How it works
 
-There are four small ideas here, and each one works on its own.
+There are four small ideas here. Each one works on its own, so take only what you need.
 
-**Flat colors.** Two sine waves move the surface up and down. The shader then picks one of four colors based on height, with no blending between them. Those hard steps are most of what makes it look like a toon.
+### 1. Flat colors
 
-**Ripples.** A grid of numbers holds how far each point of water is displaced. Every step, each point is pulled toward the average of its neighbors, and that's enough for ripples to spread and bounce off walls. The result goes to the shader along with a second value for foam.
+Two sine waves move the surface up and down. The shader then picks **one of four colors** based on height, with no blending between them.
 
-**Foam.** Foam comes from two places. A band follows the line where the water touches the crate, found by measuring how far each water pixel is from a box around it. Fast-moving water also leaves foam behind and it fades over a second or two, which gives you wakes and splashes.
+Those hard steps are most of what makes it look like a toon.
 
-**Floating.** Each corner of the crate checks how deep it is. A corner underwater gets pushed up, and the deeper it goes, the harder the push. Because the push happens at the corners, the crate tips and rights itself without any animation.
+### 2. Ripples
+
+A grid of numbers holds how far each point of water is displaced.
+
+Every step, each point is pulled toward the average of its neighbors. _That's enough_ for ripples to spread and bounce off walls.
+
+The result goes to the shader, along with a second value for foam.
+
+### 3. Foam
+
+Foam comes from two places:
+
+- **Around the crate.** A band follows the line where the water touches the crate. The shader finds it by measuring how far each water pixel is from a box around the crate.
+- **Behind fast water.** Fast-moving water leaves foam behind, and it fades over a second or two. That gives you wakes and splashes.
+
+### 4. Floating
+
+Each corner of the crate checks how deep it is. A corner underwater gets pushed up, and **the deeper it goes, the harder the push**.
+
+Because the push happens at the corners, the crate tips and rights itself _without any animation_.
 
 ## The code
 
 Pick your engine. Each tab has everything you need: the shader, plus a script that runs the ripples and floats the crate.
 
-All three assume the water is a 6 × 6 grid sitting flat at the origin, and a crate about one unit wide. The foam around the crate uses half-widths of `0.55`, so change that value if your object is a different size. The island is a circle set by its X, Z, and radius. It adds a beach ring and blocks ripples, so move it off the grid if you don't want one.
+All three share the same setup:
+
+- The water is a **6 × 6** grid, sitting flat at the origin.
+- The crate is about **one unit** wide.
+- The island is a circle set by its X, Z, and radius. It adds a beach ring and blocks ripples.
+
+> The foam around the crate uses half-widths of `0.55`, so change that value if your object is a different size. If you don't want an island, move it off the grid.
 
 <CodeTabs>
 <CodeTab label="Three.js">
 
-Save the shaders next to your code. In a Vite project, the `?raw` suffix imports them as strings.
+**1. The shaders.** Save them next to your code. Vite imports them as strings when the path ends in `?raw`.
 
 ```glsl file="src/components/toon-water/water.vert.glsl" title="water.vert.glsl"
 
@@ -50,13 +82,13 @@ Save the shaders next to your code. In a Vite project, the `?raw` suffix imports
 
 ```
 
-This is the simulation behind the preview: ripples, foam, and the crate's movement. It only needs `three` for vectors and quaternions.
+**2. The simulation.** This is what runs behind the preview: ripples, foam, and the crate's movement. All it takes from Three.js is vectors and quaternions.
 
 ```ts file="src/components/toon-water/physics.ts" title="physics.ts"
 
 ```
 
-Then connect it to your scene. Your crate mesh copies the position and rotation from the simulation each frame.
+**3. Your scene.** This connects the two. Your crate mesh copies the position and rotation from the simulation each frame.
 
 ```ts title="main.ts"
 import * as THREE from "three";
@@ -106,12 +138,16 @@ function update(deltaSeconds: number) {
 }
 ```
 
-Call `physics.poke(x, z, 0.014)` to make a ripple, for example where the player clicks.
+To make a ripple, call `physics.poke(x, z, 0.014)`. For example, where the player clicks.
 
 </CodeTab>
 <CodeTab label="Unity">
 
-This is for URP. Create a material from the shader, then add the script to an empty GameObject along with a Mesh Filter and a Mesh Renderer using that material. The script builds its own grid mesh. Drag a crate with a Rigidbody and a mass of about `1` into the `Crate` field.
+This is for **URP**.
+
+1. Create a material from the shader.
+2. Add the script to an empty GameObject, along with a **Mesh Filter** and a **Mesh Renderer** that uses the material. The script builds its own grid mesh.
+3. Drag a crate with a **Rigidbody** and a mass of about `1` into the `Crate` field.
 
 ```shaderlab title="ToonWater.shader"
 Shader "Custom/ToonWater"
@@ -467,12 +503,21 @@ public class ToonWater : MonoBehaviour
 }
 ```
 
-Call `Poke(x, z, 0.03f)` to make a ripple. In Unity 2022 or older, change `linearVelocity` to `velocity`. Unity's Rigidbody already handles gravity, collisions, and tumbling, so the script only adds buoyancy.
+To make a ripple, call `Poke(x, z, 0.03f)`.
+
+> In **Unity 2022 or older**, change `linearVelocity` to `velocity`.
+
+Unity's Rigidbody already handles gravity, collisions, and tumbling, so the script _only adds buoyancy_.
 
 </CodeTab>
 <CodeTab label="Godot">
 
-This is for Godot 4. Add a `MeshInstance3D` with a `PlaneMesh` sized `6 × 6`, and set both subdivide values to `96`. Give it a `ShaderMaterial` using the shader, attach the script, and assign a `RigidBody3D` with a mass of about `1` to `crate`.
+This is for **Godot 4**.
+
+1. Add a `MeshInstance3D` with a `PlaneMesh` sized `6 × 6`, and set both subdivide values to `96`.
+2. Give it a `ShaderMaterial` that uses the shader.
+3. Attach the script.
+4. Assign a `RigidBody3D` with a mass of about `1` to `crate`.
 
 ```gdshader title="toon_water.gdshader"
 shader_type spatial;
@@ -729,9 +774,14 @@ func upload() -> void:
 		material.set_shader_parameter("water_to_crate", Projection(crate_space))
 ```
 
-Call `poke(x, z, 0.03)` to make a ripple. Godot's `RigidBody3D` already handles gravity, collisions, and tumbling, so the script only adds buoyancy.
+To make a ripple, call `poke(x, z, 0.03)`.
+
+Godot's `RigidBody3D` already handles gravity, collisions, and tumbling, so the script _only adds buoyancy_.
 
 </CodeTab>
 </CodeTabs>
 
-The Three.js tab is exactly what runs in the preview. The Unity and Godot versions are hand ports of the same shader and physics, simplified a little: the ripple grid is coarser, and the side walls are left out.
+The **Three.js** tab is exactly what runs in the preview. The **Unity** and **Godot** versions are hand ports of the same shader and physics. Two things are simplified:
+
+- The ripple grid is coarser.
+- The side walls are left out.
