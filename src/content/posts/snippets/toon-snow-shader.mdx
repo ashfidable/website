@@ -1,0 +1,809 @@
+---
+title: Toon snow you can walk through
+description: Stylized snow that dents under feet, stands up in a lip around every track, and fills back in as more falls. Includes code for Three.js, Unity, and Godot.
+published_time: 2026-12-21
+category: development
+tags:
+  - threejs
+  - unity
+  - godot
+  - shaders
+  - gamedev
+  - glsl
+---
+
+import { CodeTab, CodeTabs } from "$components/code-tabs";
+import { ToonSnow } from "$components/toon-snow";
+
+This is the kind of snow I'd use in a small stylized game. Walk through it and it **dents**. Leave it alone and it **fills back in**.
+
+<ToonSnow />
+
+Things to try:
+
+- **Tap the snow** to walk there.
+- **Tap the snowman** to throw a snowball at it. It throws first, and every miss leaves a crater.
+- **Drag the big snowball** to draw with it, or walk into it to push it.
+- **Turn up Depth** and your footprints become a trench.
+
+> **On a keyboard:** click the preview first. Then `W` `A` `S` `D` or the arrow keys walk, `Space` jumps, and `F` throws.
+
+## How it works
+
+There are five small ideas here. Each one works on its own, so take only what you need.
+
+### 1. The snow is a grid of numbers
+
+Each number says _how thick_ the snow is at one spot. I call this grid the **snow map**.
+
+The snow map goes to the GPU as a texture, which is an image a shader can read. The **vertex shader** is the part of a shader that places each point of a mesh. Here it lifts a flat plane to the height in the snow map. The mesh itself never changes. **Only the numbers do.**
+
+### 2. Everything presses a ball
+
+One function makes every dent:
+
+```ts
+snow.press(x, y, z, radius);
+```
+
+It pushes a ball into the snow, and does two things:
+
+- **Under the ball**, snow is pushed down into a bowl.
+- **Around the ball**, untouched snow rises into a lip.
+
+The bowl only ever _lowers_ snow, and the lip only ever _raises_ it. So a hundred presses along a path merge into **one clean track**, not a row of lumps.
+
+Everything in the preview is that same call with different numbers:
+
+- **Feet** are two small balls.
+- **The belly** is a bigger ball held higher, so it misses very shallow snow.
+- **A jump** is one big press on landing.
+- **A thrown snowball** is one press where it lands, with a tall lip for the splash.
+
+### 3. Four flat colors
+
+The **fragment shader** is the part that colors each pixel. It reads the slope of the snow map to see which way the snow faces there. Then it picks **one of four colors**, with no blending between them:
+
+- **Sunlit** for open snow.
+- **Shaded** for slopes that face away from the sun, and for anything in a shadow.
+- **Packed** for trodden snow. It is a touch bluer.
+- **Highlight** for slopes that lean toward the sun.
+
+That highlight is what draws the outline around every track.
+
+### 4. Snowfall heals old tracks
+
+Falling snow moves every cell toward the depth of fresh snow. _Dents rise and lips sink._
+
+So old tracks fade, while new ones stay sharp.
+
+### 5. Do almost nothing
+
+The slow way is to visit all 65,536 cells every step, and send the whole texture to the GPU every frame. This version skips nearly all of that:
+
+1. **Snowfall is one number.** Snow falls on every cell at the same speed, so one number counts how much has fallen. The shader applies it as it reads the snow map.
+2. **Cells are written only when pressed.** The rest stay as they were.
+3. **The texture is sent only when it changed.** Most of the time, that means something pressed the snow.
+4. **Standing still presses nothing.** So a quiet scene leaves the snow map alone.
+
+Every few seconds, one pass over the whole map brings the stored numbers up to date. The GPU blends neighbouring numbers _before_ the shader applies the snowfall, so track edges would slowly drift without it.
+
+> **How much faster?** In my benchmark, keeping the snow map up to date went from about **0.28 ms** a frame to **0.017 ms** while walking through fresh snow, and to about **0.001 ms** while standing still. That is only the snow map. Drawing the scene costs the same as before.
+
+The fragment shader has little to do. It reads the snow map five times and picks a color.
+
+## The code
+
+Pick your engine. Each tab has the shader, plus a script that keeps the snow map and presses things into it.
+
+All three share the same setup:
+
+- The snow is a **6 × 6** plane, lying flat at the origin of its own object.
+- The ground is at `y = 0`.
+- A press takes the **centre of a ball** and its **radius**.
+
+> The lowest point of the ball sets how deep the dent goes. A ball resting on the ground digs down to the packed layer at the bottom. A ball held above the snow leaves nothing.
+
+<CodeTabs>
+<CodeTab label="Three.js">
+
+**1. The shaders.** Save them next to your code. Vite imports them as strings when the path ends in `?raw`.
+
+```glsl file="src/components/toon-snow/snow.vert.glsl" title="snow.vert.glsl"
+
+```
+
+```glsl file="src/components/toon-snow/snow.frag.glsl" title="snow.frag.glsl"
+
+```
+
+**2. The snow.** This is what runs behind the preview: the snow map, the press, and the snowfall. All it takes from Three.js is the half-float conversion.
+
+```ts file="src/components/toon-snow/snow.ts" title="snow.ts"
+
+```
+
+**3. Your scene.** This connects the two. The `lights` entries are what let the snow receive shadows from your sun.
+
+```ts title="main.ts"
+import * as THREE from "three";
+import vertexShader from "./snow.vert.glsl?raw";
+import fragmentShader from "./snow.frag.glsl?raw";
+import { CELLS, createSnow, SIZE, STEP } from "./snow";
+
+const snow = createSnow();
+
+// Half floats blend smoothly between texels on every phone. Full floats don't.
+const snowMap = new THREE.DataTexture(snow.map, CELLS, CELLS, THREE.RedFormat, THREE.HalfFloatType);
+snowMap.minFilter = snowMap.magFilter = THREE.LinearFilter;
+
+const uniforms = {
+  ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
+  uSnow: { value: snowMap },
+  uSize: { value: SIZE },
+  uDepth: { value: snow.state.depth },
+  uFallen: { value: 0 },
+  uTime: { value: 0 },
+  uSun: { value: sun.position.clone().normalize() },
+};
+const geometry = new THREE.PlaneGeometry(SIZE, SIZE, 160, 160);
+geometry.rotateX(-Math.PI / 2);
+const field = new THREE.Mesh(
+  geometry,
+  new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, lights: true }),
+);
+field.receiveShadow = true;
+scene.add(field);
+
+let pending = 0;
+function update(deltaSeconds: number) {
+  pending += Math.min(deltaSeconds, 0.05);
+  while (pending >= STEP) {
+    // A ball of radius 0.25 resting at the player's feet. A player standing
+    // still has made that dent already, so only press while they move.
+    if (player.isMoving) {
+      snow.press(player.position.x, player.position.y + 0.25, player.position.z, 0.25);
+    }
+    snow.settle();
+    pending -= STEP;
+  }
+
+  // The map only goes to the GPU again on a frame where something changed it.
+  if (snow.state.changed) {
+    snowMap.needsUpdate = true;
+    snow.state.changed = false;
+  }
+  uniforms.uDepth.value = snow.state.depth;
+  uniforms.uFallen.value = snow.state.fallen;
+  uniforms.uTime.value += deltaSeconds;
+}
+```
+
+In that example:
+
+- `sun` is your `DirectionalLight`.
+- `player` is whatever walks.
+
+That is all you need. The last two files are _optional_: copy them if you want the same character and snowman.
+
+**4. The walker.** While it moves, it presses three balls: two for its feet and one for its belly. The `keepClear` import only keeps it out of the trees, so swap in your own collision.
+
+```ts file="src/components/toon-snow/walker.ts" title="walker.ts"
+
+```
+
+**5. The snowman.** It aims a little ahead of the walker. Every snowball that misses is one `snow.press` where it lands. The `SNOWMAN` import is just the spot where it stands, such as `{ x: 0, z: 0 }`.
+
+```ts file="src/components/toon-snow/snowman.ts" title="snowman.ts"
+
+```
+
+</CodeTab>
+<CodeTab label="Unity">
+
+This is for **URP**.
+
+1. Create a material from the shader.
+2. Add the script to an empty GameObject, along with a **Mesh Filter** and a **Mesh Renderer** that uses the material. The script builds its own grid mesh.
+3. Drag anything that should leave a track into `Pressers`. An empty at each ankle works well for a character.
+4. Set `Depth` before you press Play. A later change only creeps in as snow falls.
+
+```shaderlab title="ToonSnow.shader"
+Shader "Custom/ToonSnow"
+{
+    Properties
+    {
+        _SnowMap ("Snow Map", 2D) = "black" {}
+        _Size ("Field Size", Float) = 6
+        _Depth ("Fresh Depth", Float) = 0.3
+        [HideInInspector] _Fallen ("Fallen", Float) = 0
+    }
+
+    SubShader
+    {
+        Tags
+        {
+            "RenderType" = "Opaque"
+            "Queue" = "Geometry"
+            "RenderPipeline" = "UniversalPipeline"
+        }
+
+        Pass
+        {
+            Tags { "LightMode" = "UniversalForward" }
+
+            HLSLPROGRAM
+            #pragma vertex Vertex
+            #pragma fragment Fragment
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
+
+            TEXTURE2D(_SnowMap);
+            SAMPLER(sampler_SnowMap);
+            CBUFFER_START(UnityPerMaterial)
+                float4 _SnowMap_TexelSize;
+                float _Size;
+                float _Depth;
+                float _Fallen;
+            CBUFFER_END
+
+            static const float3 SUNLIT = float3(0.89, 0.94, 1.0);
+            static const float3 SHADED = float3(0.63, 0.75, 0.94);
+            static const float3 TRODDEN = float3(0.77, 0.87, 1.0);
+            static const float3 GLINT = float3(1.0, 1.0, 1.0);
+
+            struct Attributes
+            {
+                float4 position : POSITION;
+            };
+
+            struct Varyings
+            {
+                float4 position : SV_POSITION;
+                float2 uv : TEXCOORD0;
+                float3 worldPosition : TEXCOORD1;
+            };
+
+            // The map stores each cell as it was when last pressed. Snow that has
+            // fallen since then moves it toward the fresh depth.
+            float Settled(float stored)
+            {
+                return stored + clamp(_Depth - stored, -_Fallen, _Fallen);
+            }
+
+            Varyings Vertex(Attributes input)
+            {
+                float3 p = input.position.xyz;
+                // The snow map covers the whole field, so a vertex finds its texel from where it sits.
+                float2 uv = p.xz / _Size + 0.5;
+                // How thick the snow is here is the height of the surface.
+                p.y = Settled(SAMPLE_TEXTURE2D_LOD(_SnowMap, sampler_SnowMap, uv, 0).r);
+
+                Varyings output;
+                output.worldPosition = TransformObjectToWorld(p);
+                output.position = TransformWorldToHClip(output.worldPosition);
+                output.uv = uv;
+                return output;
+            }
+
+            float SnowAt(float2 uv)
+            {
+                return Settled(SAMPLE_TEXTURE2D(_SnowMap, sampler_SnowMap, uv).r);
+            }
+
+            float Hash(float2 p)
+            {
+                return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+            }
+
+            float4 Fragment(Varyings input) : SV_Target
+            {
+                float2 uv = input.uv;
+                float texel = _SnowMap_TexelSize.x;
+                float cell = _Size * texel;
+                float height = SnowAt(uv);
+
+                // The slope between nearby texels tells us which way the surface faces.
+                // Reaching a little past the nearest neighbour keeps the tone edges smooth.
+                float span = 1.5;
+                float3 normal = normalize(float3(
+                    SnowAt(uv - float2(texel * span, 0.0)) - SnowAt(uv + float2(texel * span, 0.0)),
+                    2.0 * cell * span,
+                    SnowAt(uv - float2(0.0, texel * span)) - SnowAt(uv + float2(0.0, texel * span))));
+                normal = TransformObjectToWorldNormal(normal);
+                float3 up = TransformObjectToWorldNormal(float3(0.0, 1.0, 0.0));
+
+                // Flat snow scores zero. A slope tilted toward the sun scores higher, and
+                // one tilted away scores lower.
+                Light sun = GetMainLight(TransformWorldToShadowCoord(input.worldPosition));
+                float tilt = dot(normal, sun.direction) - dot(up, sun.direction);
+
+                // Two flat tones: in the sun or out of it. No blending between them.
+                float lit = step(-0.23, tilt) * step(0.5, sun.shadowAttenuation);
+                // Packed snow is a touch bluer, so a track reads even where it lies flat.
+                float3 sunlit = lerp(TRODDEN, SUNLIT, step(_Depth * 0.7, height));
+                float3 color = lerp(SHADED, sunlit, lit);
+
+                // Slopes tilted toward the sun catch a highlight, which outlines every track.
+                color = lerp(color, GLINT, lit * step(0.1, tilt));
+
+                // A few grains twinkle.
+                float2 grain = floor(uv * _Size * 46.0);
+                float twinkle = step(0.6, sin(_Time.y * 2.2 + Hash(grain + 7.0) * 6.2831));
+                color = lerp(color, GLINT, lit * twinkle * step(0.993, Hash(grain)));
+
+                // The colors above are sRGB; URP blends in linear space.
+                return float4(FastSRGBToLinear(color), 1.0);
+            }
+            ENDHLSL
+        }
+    }
+}
+```
+
+```csharp title="ToonSnow.cs"
+using UnityEngine;
+
+[RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
+public class ToonSnow : MonoBehaviour
+{
+    const int Cells = 256;
+    const float Size = 6f;
+    const float Cell = Size / Cells;
+    // Trodden snow packs down to this share of its depth. It never vanishes.
+    const float Packed = 0.15f;
+    // A dent is a bowl: flat in the middle, with a wall that curves up to the
+    // surface over this share of its radius.
+    const float Wall = 0.45f;
+    // Pushed-out snow stands up in a lip around the dent. The lip is this many
+    // radii wide, and this tall compared with how deep the dent is.
+    const float LipWidth = 0.6f;
+    const float LipHeight = 0.35f;
+    // Depth restored per second when the snowfall is at full strength.
+    const float Snowfall = 0.03f;
+    // The GPU blends neighbouring texels before the fallen snow is applied, and that
+    // is only close to exact while little of it is waiting. So the stored heights are brought
+    // up to date whenever this much has fallen.
+    const float BakeAfter = 0.02f;
+
+    [Tooltip("Anything listed here presses a ball into the snow: feet, wheels, a sledge.")]
+    public Transform[] pressers;
+    public float presserRadius = 0.2f;
+    public float depth = 0.3f;
+    [Range(0f, 1f)] public float snowfall = 0.15f;
+
+    // Each cell holds its height as it was when last pressed, not as it is now.
+    readonly float[] height = new float[Cells * Cells];
+    // The same numbers as half floats, which is what the texture is made of. They
+    // blend smoothly between texels on every phone. Full floats don't.
+    readonly ushort[] map = new ushort[Cells * Cells];
+    // How much snow has come down since then.
+    float fallen;
+    // True when the map needs sending to the GPU again.
+    bool changed = true;
+    Vector3[] pressedAt = new Vector3[0];
+    Texture2D snowMap;
+    Material material;
+
+    void Awake()
+    {
+        for (int i = 0; i < height.Length; i++) Write(i, depth);
+
+        GetComponent<MeshFilter>().mesh = BuildGrid();
+        snowMap = new Texture2D(Cells, Cells, TextureFormat.RHalf, false, true)
+        {
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear,
+        };
+        material = GetComponent<MeshRenderer>().material;
+        material.SetTexture("_SnowMap", snowMap);
+        material.SetFloat("_Size", Size);
+    }
+
+    void Write(int index, float value)
+    {
+        height[index] = value;
+        map[index] = Mathf.FloatToHalf(value);
+        changed = true;
+    }
+
+    // Falling snow moves every cell toward the fresh depth at the same speed. So
+    // rather than visit 65,000 cells every tick, one number counts the snow that
+    // has fallen, and it is applied whenever a height is read. The shader does the same.
+    float Settled(float stored) => stored + Mathf.Clamp(depth - stored, -fallen, fallen);
+    // The reverse: the height to store so that it reads back as `now`.
+    float Unsettled(float now) => now + Mathf.Sign(now - depth) * fallen;
+
+    static int ToCell(float local) => Mathf.RoundToInt((local + Size / 2f) / Cell - 0.5f);
+    static float ToLocal(int cell) => (cell + 0.5f) * Cell - Size / 2f;
+
+    Mesh BuildGrid()
+    {
+        const int Segments = 160;
+        var vertices = new Vector3[(Segments + 1) * (Segments + 1)];
+        var triangles = new int[Segments * Segments * 6];
+        for (int z = 0, i = 0; z <= Segments; z++)
+        {
+            for (int x = 0; x <= Segments; x++, i++)
+            {
+                vertices[i] = new Vector3((float)x / Segments - 0.5f, 0f, (float)z / Segments - 0.5f) * Size;
+            }
+        }
+        for (int z = 0, t = 0; z < Segments; z++)
+        {
+            for (int x = 0; x < Segments; x++)
+            {
+                int a = z * (Segments + 1) + x;
+                int b = a + Segments + 1;
+                triangles[t++] = a;
+                triangles[t++] = b;
+                triangles[t++] = a + 1;
+                triangles[t++] = a + 1;
+                triangles[t++] = b;
+                triangles[t++] = b + 1;
+            }
+        }
+        var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+        mesh.vertices = vertices;
+        mesh.triangles = triangles;
+        mesh.bounds = new Bounds(Vector3.up * depth, new Vector3(Size, depth * 4f, Size));
+        return mesh;
+    }
+
+    /// <summary>
+    /// Presses a ball into the snow. The lowest point of the ball sets how deep the
+    /// dent goes, so a ball resting on the ground digs right down, and one held above
+    /// the snow leaves nothing. Returns the volume of snow it pushed out of the way.
+    /// </summary>
+    public float Press(Vector3 worldPosition, float radius, float lip = LipHeight)
+    {
+        Vector3 centre = transform.InverseTransformPoint(worldPosition);
+        float bottom = Mathf.Max(centre.y - radius, depth * Packed);
+        if (bottom >= depth) return 0f;
+
+        float outer = radius * (1f + LipWidth);
+        float lipHeight = (depth - bottom) * lip;
+        int reach = Mathf.CeilToInt(outer / Cell);
+        int column = ToCell(centre.x);
+        int row = ToCell(centre.z);
+        float pushed = 0f;
+        for (int j = Mathf.Max(0, row - reach); j <= Mathf.Min(Cells - 1, row + reach); j++)
+        {
+            for (int i = Mathf.Max(0, column - reach); i <= Mathf.Min(Cells - 1, column + reach); i++)
+            {
+                int index = j * Cells + i;
+                float distance = new Vector2(ToLocal(i) - centre.x, ToLocal(j) - centre.z).magnitude;
+                float now = Settled(height[index]);
+                if (distance < radius)
+                {
+                    // Inside the ball: snow can't stand higher than the bowl.
+                    float rise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1f - Wall, 1f, distance / radius));
+                    float bowl = bottom + (depth - bottom) * rise;
+                    if (now > bowl)
+                    {
+                        pushed += now - bowl;
+                        Write(index, Unsettled(bowl));
+                    }
+                }
+                else if (distance < outer && now > depth * 0.98f)
+                {
+                    // Around it: a lip. Only untouched snow rises, so an old track never fills in.
+                    float across = (distance - radius) / (outer - radius);
+                    float wave = Mathf.Sin(Mathf.PI * across);
+                    float raised = depth + lipHeight * wave * wave;
+                    if (raised > now) Write(index, Unsettled(raised));
+                }
+            }
+        }
+        return pushed * Cell * Cell;
+    }
+
+    // Writes every height as it is right now, so `fallen` can start again from zero.
+    // At the default snowfall that is once every four or five seconds.
+    void Bake()
+    {
+        for (int i = 0; i < height.Length; i++) Write(i, Settled(height[i]));
+        fallen = 0f;
+    }
+
+    void FixedUpdate()
+    {
+        System.Array.Resize(ref pressedAt, pressers.Length);
+        for (int i = 0; i < pressers.Length; i++)
+        {
+            // Something standing still has made its dent already.
+            Transform presser = pressers[i];
+            if (!presser || presser.position == pressedAt[i]) continue;
+            pressedAt[i] = presser.position;
+            Press(presser.position, presserRadius);
+        }
+
+        // Falling snow evens everything out, and all it costs is one addition.
+        fallen += snowfall * Snowfall * Time.fixedDeltaTime;
+        if (fallen > BakeAfter) Bake();
+        material.SetFloat("_Fallen", fallen);
+        material.SetFloat("_Depth", depth);
+
+        // The map only goes to the GPU again on a tick where something changed it.
+        if (!changed) return;
+        snowMap.SetPixelData(map, 0);
+        snowMap.Apply(false);
+        changed = false;
+    }
+}
+```
+
+> Each presser is the centre of a ball, so place it **one radius above** the sole of a foot.
+
+For anything else, call `Press(position, radius)` yourself. A big radius on landing makes a crater.
+
+</CodeTab>
+<CodeTab label="Godot">
+
+This is for **Godot 4**.
+
+1. Add a `MeshInstance3D` with a `PlaneMesh` sized `6 × 6`, and set both subdivide values to `160`.
+2. Give it a `ShaderMaterial` that uses the shader.
+3. Attach the script.
+4. Add anything that should leave a track to `pressers`. A `Marker3D` at each ankle works well for a character.
+5. Set `depth` before you run the scene. A later change only creeps in as snow falls.
+
+```gdshader title="toon_snow.gdshader"
+shader_type spatial;
+render_mode ambient_light_disabled, specular_disabled;
+
+uniform sampler2D snow_map : hint_default_black, filter_linear, repeat_disable;
+uniform float size = 6.0;
+uniform float depth = 0.3;
+uniform float fallen = 0.0;
+
+const vec3 SUNLIT = vec3(0.89, 0.94, 1.0);
+const vec3 SHADED = vec3(0.63, 0.75, 0.94);
+const vec3 TRODDEN = vec3(0.77, 0.87, 1.0);
+const vec3 GLINT = vec3(1.0);
+
+varying vec2 snow_uv;
+// Worked out in fragment() and read again in light().
+varying vec3 up_in_view;
+varying float packed;
+varying float sparkle;
+
+// The map stores each cell as it was when last pressed. Snow that has fallen
+// since then moves it toward the fresh depth.
+float settled(float stored) {
+  return stored + clamp(depth - stored, -fallen, fallen);
+}
+
+void vertex() {
+  // The snow map covers the whole field, so a vertex finds its texel from where it sits.
+  snow_uv = VERTEX.xz / size + 0.5;
+  // How thick the snow is here is the height of the surface.
+  VERTEX.y = settled(textureLod(snow_map, snow_uv, 0.0).r);
+}
+
+float snow_at(vec2 uv) {
+  return settled(texture(snow_map, uv).r);
+}
+
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+void fragment() {
+  float texel = 1.0 / float(textureSize(snow_map, 0).x);
+  float cell = size * texel;
+  float height = snow_at(snow_uv);
+
+  // The slope between nearby texels tells us which way the surface faces.
+  // Reaching a little past the nearest neighbour keeps the tone edges smooth.
+  float span = 1.5;
+  vec3 normal = normalize(vec3(
+    snow_at(snow_uv - vec2(texel * span, 0.0)) - snow_at(snow_uv + vec2(texel * span, 0.0)),
+    2.0 * cell * span,
+    snow_at(snow_uv - vec2(0.0, texel * span)) - snow_at(snow_uv + vec2(0.0, texel * span))
+  ));
+  NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normal, 0.0)).xyz);
+  up_in_view = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+
+  // Packed snow is a touch bluer, so a track reads even where it lies flat.
+  packed = 1.0 - step(depth * 0.7, height);
+
+  // A few grains twinkle.
+  vec2 grain = floor(snow_uv * size * 46.0);
+  float twinkle = step(0.6, sin(TIME * 2.2 + hash(grain + 7.0) * 6.2831));
+  sparkle = twinkle * step(0.993, hash(grain));
+
+  // The sun paints the whole color in light(), so the surface itself stays white.
+  ALBEDO = vec3(1.0);
+}
+
+void light() {
+  // Flat snow scores zero. A slope tilted toward the sun scores higher, and
+  // one tilted away scores lower.
+  float tilt = dot(NORMAL, LIGHT) - dot(up_in_view, LIGHT);
+
+  // Two flat tones: in the sun or out of it. No blending between them.
+  float lit = step(-0.23, tilt) * step(0.5, ATTENUATION);
+  vec3 color = mix(SHADED, mix(SUNLIT, TRODDEN, packed), lit);
+
+  // Slopes tilted toward the sun catch a highlight, which outlines every track.
+  color = mix(color, GLINT, lit * max(step(0.1, tilt), sparkle));
+
+  // Only the sun paints. This runs once per light, so a lamp would add a second coat.
+  if (LIGHT_IS_DIRECTIONAL) {
+    // The colors above are sRGB; Godot expects linear values here.
+    DIFFUSE_LIGHT += pow(color, vec3(2.2));
+  }
+}
+```
+
+```gdscript title="toon_snow.gd"
+extends MeshInstance3D
+
+const CELLS := 128
+const SIZE := 6.0
+const CELL := SIZE / CELLS
+# Trodden snow packs down to this share of its depth. It never vanishes.
+const PACKED := 0.15
+# A dent is a bowl: flat in the middle, with a wall that curves up to the
+# surface over this share of its radius.
+const WALL := 0.45
+# Pushed-out snow stands up in a lip around the dent. The lip is this many
+# radii wide, and this tall compared with how deep the dent is.
+const LIP_WIDTH := 0.6
+const LIP_HEIGHT := 0.35
+# Depth restored per second when the snowfall is at full strength.
+const SNOWFALL := 0.03
+# The GPU blends neighbouring texels before the fallen snow is applied, and that
+# is only close to exact while little of it is waiting. So the stored heights are brought
+# up to date whenever this much has fallen.
+const BAKE_AFTER := 0.02
+
+# Anything listed here presses a ball into the snow: feet, wheels, a sledge.
+@export var pressers: Array[Node3D] = []
+@export var presser_radius := 0.2
+@export var depth := 0.3
+@export_range(0.0, 1.0) var snowfall := 0.15
+
+# Each cell holds its height as it was when last pressed, not as it is now.
+var height := PackedFloat32Array()
+# How much snow has come down since then.
+var fallen := 0.0
+# True when the map needs sending to the GPU again.
+var changed := true
+var pressed_at: Array[Vector3] = []
+var snow_texture: ImageTexture
+var snow_material: ShaderMaterial
+
+
+func _ready() -> void:
+	height.resize(CELLS * CELLS)
+	height.fill(depth)
+
+	# The snow catches shadows but casts none, so a dent doesn't darken itself.
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	snow_texture = ImageTexture.create_from_image(snow_image())
+	snow_material = get_active_material(0) as ShaderMaterial
+	snow_material.set_shader_parameter("snow_map", snow_texture)
+	snow_material.set_shader_parameter("size", SIZE)
+
+
+func snow_image() -> Image:
+	var bytes := height.to_byte_array()
+	var image := Image.create_from_data(CELLS, CELLS, false, Image.FORMAT_RF, bytes)
+	# Half floats blend smoothly between texels on every phone. Full floats don't.
+	image.convert(Image.FORMAT_RH)
+	return image
+
+
+# Falling snow moves every cell toward the fresh depth at the same speed. So
+# rather than visit every cell each tick, one number counts the snow that has
+# fallen, and it is applied whenever a height is read. The shader does the same.
+func settled(stored: float) -> float:
+	return stored + clampf(depth - stored, -fallen, fallen)
+
+
+# The reverse: the height to store so that it reads back as `now`.
+func unsettled(now: float) -> float:
+	return now + signf(now - depth) * fallen
+
+
+func to_cell(local: float) -> int:
+	return roundi((local + SIZE / 2.0) / CELL - 0.5)
+
+
+func to_local_position(cell: int) -> float:
+	return (cell + 0.5) * CELL - SIZE / 2.0
+
+
+# Presses a ball into the snow. The lowest point of the ball sets how deep the
+# dent goes, so a ball resting on the ground digs right down, and one held above
+# the snow leaves nothing. Returns the volume of snow it pushed out of the way.
+func press(world_position: Vector3, radius: float, lip := LIP_HEIGHT) -> float:
+	var centre := to_local(world_position)
+	var bottom := maxf(centre.y - radius, depth * PACKED)
+	if bottom >= depth:
+		return 0.0
+
+	var outer := radius * (1.0 + LIP_WIDTH)
+	var lip_height := (depth - bottom) * lip
+	var reach := ceili(outer / CELL)
+	var column := to_cell(centre.x)
+	var row := to_cell(centre.z)
+	var pushed := 0.0
+	for j in range(maxi(0, row - reach), mini(CELLS, row + reach + 1)):
+		for i in range(maxi(0, column - reach), mini(CELLS, column + reach + 1)):
+			var index := j * CELLS + i
+			var offset := Vector2(to_local_position(i) - centre.x, to_local_position(j) - centre.z)
+			var distance := offset.length()
+			var now := settled(height[index])
+			if distance < radius:
+				# Inside the ball: snow can't stand higher than the bowl.
+				var bowl := bottom + (depth - bottom) * smoothstep(1.0 - WALL, 1.0, distance / radius)
+				if now > bowl:
+					pushed += now - bowl
+					height[index] = unsettled(bowl)
+					changed = true
+			elif distance < outer and now > depth * 0.98:
+				# Around it: a lip. Only untouched snow rises, so an old track never fills in.
+				var across := (distance - radius) / (outer - radius)
+				var wave := sin(PI * across)
+				var raised := depth + lip_height * wave * wave
+				if raised > now:
+					height[index] = unsettled(raised)
+					changed = true
+	return pushed * CELL * CELL
+
+
+# Writes every height as it is right now, so `fallen` can start again from zero.
+# At the default snowfall that is once every four or five seconds.
+# This is settled() written out, because function calls are slow in GDScript.
+func bake() -> void:
+	for index in height.size():
+		height[index] += clampf(depth - height[index], -fallen, fallen)
+	fallen = 0.0
+	changed = true
+
+
+func _physics_process(delta: float) -> void:
+	pressed_at.resize(pressers.size())
+	for index in pressers.size():
+		if not is_instance_valid(pressers[index]):
+			continue
+		# Something standing still has made its dent already.
+		var spot := pressers[index].global_position
+		if spot.is_equal_approx(pressed_at[index]):
+			continue
+		pressed_at[index] = spot
+		press(spot, presser_radius)
+
+	# Falling snow evens everything out, and all it costs is one addition.
+	fallen += snowfall * SNOWFALL * delta
+	if fallen > BAKE_AFTER:
+		bake()
+	snow_material.set_shader_parameter("fallen", fallen)
+	snow_material.set_shader_parameter("depth", depth)
+
+	# The map only goes to the GPU again on a tick where something changed it.
+	if changed:
+		snow_texture.update(snow_image())
+		changed = false
+```
+
+> Each presser is the centre of a ball, so place it **one radius above** the sole of a foot.
+
+For anything else, call `press(position, radius)` yourself. A big radius on landing makes a crater.
+
+The scene's `DirectionalLight3D` paints the colors, so the snow **needs exactly one**. It also picks up that light's shadows. Other kinds of light don't affect it.
+
+</CodeTab>
+</CodeTabs>
+
+The shaders and `snow.ts` in the **Three.js** tab are exactly what runs in the preview. The **Unity** and **Godot** versions are hand ports of the same shader and snow map. I haven't run them in either engine yet, so expect to fix a small thing or two. Two things are simplified:
+
+- The side walls are left out.
+- The Godot grid is coarser, because GDScript is slower at pressing.
+
+They use the same snowfall trick, so they also do almost nothing while nothing moves.

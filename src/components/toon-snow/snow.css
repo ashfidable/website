@@ -1,0 +1,42 @@
+.toon-snow {
+  margin: 1.5rem 0 2rem;
+  overflow: hidden;
+  border: 1px solid var(--color-border-highlight);
+  border-radius: 12px;
+}
+.toon-snow-stage {
+  position: relative;
+  /* It is a control, not content: no text selection or long-press menu on a phone. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  background: linear-gradient(#4f74b8, #9dbde6 58%, #f3dfe6);
+  color: #1d2f55;
+}
+.toon-snow-canvas {
+  height: clamp(340px, 62vw, 500px);
+}
+.toon-snow-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+.toon-snow-canvas canvas:focus-visible {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.toon-snow-hint {
+  position: absolute;
+  bottom: 14px;
+  left: 22px;
+  font-size: 11px;
+  pointer-events: none;
+}
+.toon-snow-status {
+  position: absolute;
+  inset: 40% 24px auto;
+  text-align: center;
+  font-size: 13px;
+  color: #fff;
+}
