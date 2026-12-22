@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { NoScript } from "./no-script";
 import { focusRing } from "./terminal/data";
 
 export function CodeTab({ children }: { label: string; children: ReactNode }) {
@@ -62,9 +63,9 @@ export function CodeTabs({ children }: { children: ReactNode }) {
           tabIndex={0}
           className={`space-y-4 rounded-md pt-3 [&>:first-child]:mt-0 [&>:last-child]:mb-0 ${focusRing}`}
         >
-          <noscript>
+          <NoScript>
             <h3 className="mb-2 mt-4 text-site-heading">{tab.label}</h3>
-          </noscript>
+          </NoScript>
           {tab.content}
         </section>
       ))}

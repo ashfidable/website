@@ -243,6 +243,8 @@
   min-width: 0;
   align-items: center;
   gap: 0.5rem;
+  /* As tall as the button that replaces "Connecting…". */
+  min-height: 1.5rem;
   margin-top: 0.75rem;
   color: var(--color-body-text-low-contrast);
   font-size: 0.8125rem;
@@ -520,8 +522,8 @@
 .os-app-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 1.125rem 0.5rem;
-  margin-top: 1.5rem;
+  gap: 1rem 0.5rem;
+  margin-top: 1.25rem;
 }
 .os-app {
   display: flex;
@@ -542,10 +544,26 @@
   transform: scale(0.9);
   filter: brightness(0.85);
 }
-/* Shorter phones: one new post instead of two, so both rows of apps clear the dock. */
-@media (max-height: 720px) {
+.os-home .os-status {
+  margin-top: 0.5rem;
+}
+/* With the browser's bars showing, one new post instead of two leaves the garden some room. */
+@media (max-height: 800px) {
   .os-home .os-widget li + li {
     display: none;
+  }
+}
+/* The smallest phones: the posts are a tap away in the dock, the second row of apps isn't. */
+@media (max-height: 600px) {
+  .os-home .os-widget:has(> ul) {
+    display: none;
+  }
+  .os-home .os-widget {
+    margin-top: 0.75rem;
+  }
+  .os-app-grid {
+    row-gap: 0.75rem;
+    margin-top: 1rem;
   }
 }
 .os-phone-dock {

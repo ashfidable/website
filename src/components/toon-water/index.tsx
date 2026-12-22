@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { NoScript } from "../no-script";
 import { PreviewButton, PreviewButtons, PreviewControls, PreviewSlider } from "../preview-controls";
 import type { createWaterScene } from "./scene";
-import "./water.css";
 
 export function ToonWater() {
   const host = useRef<HTMLDivElement>(null);
@@ -90,9 +90,9 @@ export function ToonWater() {
           />
         </PreviewButtons>
       </PreviewControls>
-      <noscript>
+      <NoScript>
         <p>Enable JavaScript for the interactive water preview. The shader code is below.</p>
-      </noscript>
+      </NoScript>
     </figure>
   );
 }

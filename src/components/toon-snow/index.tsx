@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { NoScript } from "../no-script";
 import { PreviewButton, PreviewButtons, PreviewControls, PreviewSlider } from "../preview-controls";
 import type { createSnowScene } from "./scene";
-import "./snow.css";
 
 export function ToonSnow() {
   const host = useRef<HTMLDivElement>(null);
@@ -101,9 +101,9 @@ export function ToonSnow() {
           />
         </PreviewButtons>
       </PreviewControls>
-      <noscript>
+      <NoScript>
         <p>Enable JavaScript for the interactive snow preview. The shader code is below.</p>
-      </noscript>
+      </NoScript>
     </figure>
   );
 }
