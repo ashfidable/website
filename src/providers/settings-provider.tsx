@@ -40,6 +40,8 @@ export type Interface = "terminal" | "desktop";
 
 type Settings = {
   interface: Interface;
+  /** Until they have, the switch points itself out. */
+  triedDesktop: boolean;
   theme: ThemeName;
   communityTheme: CommunityTheme | null;
   rounded: boolean;
@@ -54,6 +56,8 @@ type SettingsContextValue = Settings & {
   changeTheme: (theme: ThemeName) => void;
   saveCommunityTheme: (theme: CommunityTheme) => void;
   setInterface: (value: Interface) => void;
+  /** Show the terminal for now, without forgetting that the reader picked the desktop. */
+  fallBackToTerminal: () => void;
   toggleRounded: () => void;
   toggleSound: () => void;
   toggleSpoilers: () => void;
@@ -63,6 +67,7 @@ type SettingsContextValue = Settings & {
 
 const defaults: Settings = {
   interface: "terminal",
+  triedDesktop: false,
   theme: "dark",
   communityTheme: null,
   rounded: true,
@@ -82,6 +87,7 @@ function readSettings(): Settings {
       return {
         ...defaults,
         interface: parsed.interface === "desktop" ? "desktop" : "terminal",
+        triedDesktop: parsed.triedDesktop === true || parsed.interface === "desktop",
         communityTheme: isCommunityTheme(parsed.communityTheme) ? parsed.communityTheme : null,
         rounded: parsed.rounded ?? defaults.rounded,
         sound: parsed.sound ?? defaults.sound,
@@ -112,6 +118,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }));
 
   const [loaded, setLoaded] = useState(false);
+  const [fellBack, setFellBack] = useState(false);
+  const shown = fellBack ? "terminal" : settings.interface;
   useEffect(() => {
     const saved = readSettings();
     setSettings(saved);
@@ -123,7 +131,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     if (!loaded) return;
     if (season) document.documentElement.dataset.season = season;
     else delete document.documentElement.dataset.season;
-    document.documentElement.dataset.interface = settings.interface;
+    document.documentElement.dataset.interface = shown;
+    if (settings.triedDesktop) delete document.documentElement.dataset.desktopNew;
     document.documentElement.dataset.theme = settings.communityTheme?.mode ?? settings.theme;
     applyCommunityTheme(settings.communityTheme);
     document.documentElement.dataset.rounded = String(settings.rounded);
@@ -132,17 +141,26 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     } catch {
       // Preferences still work for this session when browser storage is unavailable.
     }
-  }, [settings, loaded, season]);
+  }, [settings, loaded, season, shown]);
 
   const value = useMemo<SettingsContextValue>(
     () => ({
       ...settings,
+      interface: shown,
       season,
       changeTheme: (theme) =>
         setSettings((current) => ({ ...current, theme, communityTheme: null })),
       saveCommunityTheme: (communityTheme) =>
         setSettings((current) => ({ ...current, communityTheme })),
-      setInterface: (value) => setSettings((current) => ({ ...current, interface: value })),
+      setInterface: (value) => {
+        setFellBack(false);
+        setSettings((current) => ({
+          ...current,
+          interface: value,
+          triedDesktop: current.triedDesktop || value === "desktop",
+        }));
+      },
+      fallBackToTerminal: () => setFellBack(true),
       toggleRounded: () => setSettings((current) => ({ ...current, rounded: !current.rounded })),
       toggleSound: () => setSettings((current) => ({ ...current, sound: !current.sound })),
       toggleShortcuts: () =>
@@ -152,7 +170,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       toggleSpoilers: () =>
         setSettings((current) => ({ ...current, hideSpoilers: !current.hideSpoilers })),
     }),
-    [settings, season],
+    [settings, season, shown],
   );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

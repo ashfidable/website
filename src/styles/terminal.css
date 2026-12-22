@@ -318,6 +318,60 @@
 .interface-switch[aria-checked="true"] svg:not(:first-of-type) {
   color: var(--color-card-background);
 }
+/* For readers who haven't tried the desktop: a tag, and a knob that leans towards it a few times
+   once the page has settled. */
+html[data-desktop-new] .interface-switch::before {
+  content: "new" / "";
+  position: absolute;
+  right: calc(100% + 0.5rem);
+  border: 1px solid color-mix(in srgb, var(--color-heading-text) 40%, transparent);
+  border-radius: var(--rounded-radius);
+  padding: 0.125rem 0.375rem;
+  background: color-mix(in srgb, var(--color-heading-text) 10%, var(--color-card-background));
+  color: var(--color-heading-text);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  pointer-events: none;
+}
+@media (max-width: 639px) {
+  /* The command line is right beside it, so the tag sits on its top edge instead. */
+  html[data-desktop-new] .interface-switch::before {
+    right: 50%;
+    bottom: calc(100% - 0.375rem);
+    padding: 0 0.3125rem;
+    font-size: 0.6875rem;
+    line-height: 0.875rem;
+    transform: translateX(50%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-desktop-new] .interface-switch {
+    animation: interface-glow 1.3s ease-out 1.6s 3;
+  }
+  html[data-desktop-new] .interface-switch-knob {
+    animation: interface-lean 1.3s cubic-bezier(0.32, 0.72, 0, 1) 1.6s 3;
+  }
+}
+@keyframes interface-glow {
+  30% {
+    border-color: var(--color-heading-text);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-heading-text) 60%, transparent);
+  }
+  75%,
+  to {
+    box-shadow: 0 0 0 0.625rem transparent;
+  }
+}
+@keyframes interface-lean {
+  35% {
+    transform: translateX(38%);
+  }
+  70%,
+  to {
+    transform: none;
+  }
+}
 @media (pointer: coarse) {
   .interface-switch {
     width: 4.75rem;

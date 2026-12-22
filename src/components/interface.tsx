@@ -15,7 +15,7 @@ export function Interface({ children }: { children: ReactNode }) {
     if (!wantsDesktop || loadedDesktop()) return;
     loadDesktop().then(
       () => setReady(true),
-      () => settings.setInterface("terminal"),
+      () => settings.fallBackToTerminal(),
     );
   }, [wantsDesktop]);
 
