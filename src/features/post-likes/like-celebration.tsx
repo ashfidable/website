@@ -165,7 +165,7 @@ export function LikeCelebration({
     error,
   } = state;
   useEffect(() => {
-    setTarget(anchor.current?.closest("[data-terminal-window]") ?? null);
+    setTarget(anchor.current?.closest("[data-terminal-window], [data-os-window]") ?? null);
   }, [anchor]);
   useEffect(() => {
     setVisible(false);
@@ -181,7 +181,7 @@ export function LikeCelebration({
     let hideTimer: ReturnType<typeof setTimeout>;
     const timer = setTimeout(
       () => {
-        const panel = anchor.current?.closest("[data-terminal-scroll]");
+        const panel = anchor.current?.closest("[data-terminal-scroll], [data-os-scroll]");
         if (!target || !panel) return;
         // Sit over the content only, leaving the terminal header and footer in view.
         const outer = target.getBoundingClientRect();

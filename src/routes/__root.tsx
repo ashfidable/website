@@ -8,13 +8,13 @@ import {
   useLocation,
 } from "@tanstack/react-router";
 import { useEffect, useRef, type ReactNode } from "react";
-import { TerminalShell } from "@/components/terminal/shell";
+import { Interface } from "@/components/interface";
 import { HalloweenBackground } from "@/components/halloween-background";
 import { SettingsProvider, useSettings } from "@/providers/settings-provider";
 import { playAudio } from "@/utils/play-audio";
 import appCss from "../styles/globals.css?url";
 
-const settingsScript = `(function(){try{var t=['dark','light','dusk','forest','ember','halloween','ocean','rose','mint','lavender','peach','meadow','sand'];var d={theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light',rounded:true,sound:true,hideSpoilers:true};var s=localStorage.getItem('settings');if(s)d=Object.assign(d,JSON.parse(s));if(t.indexOf(d.theme)<0)d.theme='dark';document.documentElement.dataset.theme=d.theme;document.documentElement.dataset.rounded=String(d.rounded);var c=d.communityTheme;if(c&&typeof c.id==='string'&&typeof c.name==='string'&&typeof c.source==='string'&&(c.mode==='light'||c.mode==='dark')&&c.colors&&${JSON.stringify(paletteKeys)}.every(function(k){return typeof c.colors[k]==='string'&&/^#[0-9a-f]{6}$/i.test(c.colors[k])})){var r=document.documentElement;r.dataset.theme=c.mode;r.style.colorScheme=c.mode;r.style.setProperty('--color-background-image','none');var v=${JSON.stringify(themeVariables)};Object.keys(v).forEach(function(k){r.style.setProperty('--color-'+k,c.colors[v[k]])})}}catch(e){document.documentElement.dataset.theme='dark';document.documentElement.dataset.rounded='true'}})()`;
+const settingsScript = `(function(){try{var t=['dark','light','dusk','forest','ember','halloween','ocean','rose','mint','lavender','peach','meadow','sand'];var d={theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light',rounded:true,sound:true,hideSpoilers:true};var s=localStorage.getItem('settings');if(s)d=Object.assign(d,JSON.parse(s));if(t.indexOf(d.theme)<0)d.theme='dark';document.documentElement.dataset.theme=d.theme;document.documentElement.dataset.rounded=String(d.rounded);if(d.interface==='desktop')document.documentElement.dataset.interface='desktop';var c=d.communityTheme;if(c&&typeof c.id==='string'&&typeof c.name==='string'&&typeof c.source==='string'&&(c.mode==='light'||c.mode==='dark')&&c.colors&&${JSON.stringify(paletteKeys)}.every(function(k){return typeof c.colors[k]==='string'&&/^#[0-9a-f]{6}$/i.test(c.colors[k])})){var r=document.documentElement;r.dataset.theme=c.mode;r.style.colorScheme=c.mode;r.style.setProperty('--color-background-image','none');var v=${JSON.stringify(themeVariables)};Object.keys(v).forEach(function(k){r.style.setProperty('--color-'+k,c.colors[v[k]])})}}catch(e){document.documentElement.dataset.theme='dark';document.documentElement.dataset.rounded='true'}})()`;
 
 export const Route = createRootRoute({
   head: () => ({
@@ -56,9 +56,9 @@ function App() {
         className="flex h-full min-h-0 min-w-0 flex-col text-base"
       >
         <div data-page-content className="flex min-h-0 flex-col px-4">
-          <TerminalShell>
+          <Interface>
             <Outlet />
-          </TerminalShell>
+          </Interface>
         </div>
       </main>
     </>
@@ -67,15 +67,16 @@ function App() {
 
 function NavigationSound() {
   const pathname = useLocation({ select: (location) => location.pathname });
-  const { sound } = useSettings();
+  const { sound, interface: mode } = useSettings();
   const previousPathname = useRef(pathname);
 
   useEffect(() => {
     if (pathname === previousPathname.current) return;
     previousPathname.current = pathname;
-    if (!document.startViewTransition) return;
+    // Focusing a window also changes the path; the desktop plays its own sounds.
+    if (!document.startViewTransition || mode === "desktop") return;
     playAudio("/audio/sound_toggle_on.mp3", sound);
-  }, [pathname, sound]);
+  }, [pathname, sound, mode]);
 
   return null;
 }

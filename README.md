@@ -4,6 +4,8 @@ I'm Ashfid, a software engineer and game developer. This is my digital garden, w
 
 I wanted it to feel cozy and a little playful, so it lives inside a small terminal window with a pixel version of me. Pick a theme, browse the posts, or try a command in the prompt.
 
+When you want a break from the terminal, flip the switch in its corner (or type `desktop`). On a computer you get a desktop with windows and a dock, and on a phone you get a home screen with apps. Either way there's a pixel garden behind it, and you can plant things in the grass.
+
 Visit the garden at [ashfid.dev](https://ashfid.dev) or [ashfid.com](https://ashfid.com).
 
 Built with TanStack Start, React, MDX, and Tailwind CSS. Pages are generated ahead of time and hosted on Cloudflare.

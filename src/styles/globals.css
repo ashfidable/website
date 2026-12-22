@@ -272,6 +272,55 @@ html[data-calm-transition="window"]::view-transition-new(terminal-window) {
   object-position: top left;
   animation-duration: 260ms;
 }
+
+/* Terminal to desktop: the window shrinks into its dock icon while the switch flies across, and
+   the garden fades in behind them. The same names run backwards on the way home. */
+html[data-calm-transition="interface"] :is([data-terminal-window], [data-app-icon="terminal"]) {
+  view-transition-name: terminal-window;
+}
+html[data-calm-transition="interface"] [data-interface-switch] {
+  view-transition-name: interface-switch;
+}
+html[data-calm-transition="interface"]::view-transition-group(*) {
+  animation-duration: 520ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+html[data-calm-transition="interface"]::view-transition-image-pair(terminal-window) {
+  overflow: hidden;
+  border-radius: 0.75rem;
+}
+html[data-calm-transition="interface"]::view-transition-old(terminal-window),
+html[data-calm-transition="interface"]::view-transition-new(terminal-window) {
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+  animation-duration: 420ms;
+}
+html[data-calm-transition="interface"]::view-transition-new(root) {
+  animation: interface-fade 420ms ease-out both;
+}
+@keyframes interface-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A saved desktop: keep the prerendered terminal out of sight until the desktop has loaded. */
+html[data-interface="desktop"] section[data-terminal-window] {
+  visibility: hidden;
+}
+@media screen {
+  html[data-interface="desktop"] body::before {
+    content: "🌱";
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 2.5rem;
+    animation: interface-fade 600ms 250ms ease-out both;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

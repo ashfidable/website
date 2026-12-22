@@ -26,7 +26,7 @@ function PostHeading({
   return (
     <Tag id={id} className={`scroll-mt-4 font-bold ${className}`}>
       <a href={`#${id}`} className={`rounded hover:text-site-heading-hover ${focusRing}`}>
-        <span aria-hidden="true" className="font-normal text-site-muted">
+        <span aria-hidden="true" data-terminal-mark className="font-normal text-site-muted">
           {marker}{" "}
         </span>
         {children}
@@ -59,7 +59,10 @@ export function PostImage({
         loading="lazy"
         className="h-auto w-full rounded-md border border-site-border"
       />
-      <figcaption className="mt-1 text-xs text-site-muted"># {alt}</figcaption>
+      <figcaption className="mt-1 text-xs text-site-muted">
+        <span data-terminal-mark># </span>
+        {alt}
+      </figcaption>
     </figure>
   );
 }

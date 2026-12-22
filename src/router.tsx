@@ -12,6 +12,7 @@ export function getRouter() {
     defaultViewTransition: {
       types: ({ fromLocation, toLocation }) =>
         fromLocation &&
+        document.documentElement.dataset.interface !== "desktop" &&
         tabForPath(fromLocation.pathname) !== tabForPath(toLocation.pathname) &&
         !matchMedia("(prefers-reduced-motion: reduce)").matches
           ? ["terminal-tab"]

@@ -33,7 +33,11 @@ export const themeLabels: Record<ThemeName, string> = {
   sand: "Golden Sand",
 };
 
+/** The terminal, or the desktop (a home screen with apps on phones). */
+export type Interface = "terminal" | "desktop";
+
 type Settings = {
+  interface: Interface;
   theme: ThemeName;
   communityTheme: CommunityTheme | null;
   rounded: boolean;
@@ -44,6 +48,7 @@ type Settings = {
 type SettingsContextValue = Settings & {
   changeTheme: (theme: ThemeName) => void;
   saveCommunityTheme: (theme: CommunityTheme) => void;
+  setInterface: (value: Interface) => void;
   toggleRounded: () => void;
   toggleSound: () => void;
   toggleSpoilers: () => void;
@@ -51,6 +56,7 @@ type SettingsContextValue = Settings & {
 };
 
 const defaults: Settings = {
+  interface: "terminal",
   theme: "dark",
   communityTheme: null,
   rounded: true,
@@ -68,6 +74,7 @@ function readSettings(): Settings {
       const parsed = JSON.parse(saved) as Partial<Settings>;
       return {
         ...defaults,
+        interface: parsed.interface === "desktop" ? "desktop" : "terminal",
         communityTheme: isCommunityTheme(parsed.communityTheme) ? parsed.communityTheme : null,
         rounded: parsed.rounded ?? defaults.rounded,
         sound: parsed.sound ?? defaults.sound,
@@ -98,6 +105,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     if (!loaded) return;
+    document.documentElement.dataset.interface = settings.interface;
     document.documentElement.dataset.theme = settings.communityTheme?.mode ?? settings.theme;
     applyCommunityTheme(settings.communityTheme);
     document.documentElement.dataset.rounded = String(settings.rounded);
@@ -115,6 +123,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         setSettings((current) => ({ ...current, theme, communityTheme: null })),
       saveCommunityTheme: (communityTheme) =>
         setSettings((current) => ({ ...current, communityTheme })),
+      setInterface: (value) => setSettings((current) => ({ ...current, interface: value })),
       toggleRounded: () => setSettings((current) => ({ ...current, rounded: !current.rounded })),
       toggleSound: () => setSettings((current) => ({ ...current, sound: !current.sound })),
       toggleShortcuts: () =>
