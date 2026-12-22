@@ -1,8 +1,11 @@
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@0.2.8
-  vite-plus: 0.2.8
+  vite: npm:@voidzero-dev/vite-plus-core@1.6.0
+  vite-plus: 1.6.0
 overrides:
   vite: "catalog:"
+  # Security fixes these two haven't picked up themselves.
+  "@esbuild-kit/core-utils>esbuild": ^0.25.12
+  "satori>fflate": ^0.7.5
 peerDependencyRules:
   allowAny:
     - vite
