@@ -13,6 +13,7 @@ import { categories, tools } from "$content/index";
 import { themeNames, useSettings, type ThemeName } from "@/providers/settings-provider";
 import { playAudio } from "@/utils/play-audio";
 import { Icon } from "../icon";
+import { switchInterface } from "../interface-switch";
 import { themeLabels } from "@/providers/settings-provider";
 import { Sprite } from "../site";
 import { focusRing, latestPosts, latestSnippets, sortedSkills } from "./data";
@@ -256,7 +257,7 @@ function ConfigPanel() {
         {
           command: "nano config.toml",
           label: "Config",
-          staggerRows: 5,
+          staggerRows: 6,
           content: (
             <div className="space-y-3">
               <noscript>
@@ -328,8 +329,15 @@ function ConfigPanel() {
                   </div>
                 </div>
                 <Choice
-                  name="shortcuts"
+                  name="interface"
                   row={1}
+                  value={settings.interface}
+                  options={["terminal", "desktop"] as const}
+                  onChange={(value) => void switchInterface(value, settings)}
+                />
+                <Choice
+                  name="shortcuts"
+                  row={2}
                   value={settings.shortcuts ? "on" : "off"}
                   options={["on", "off"] as const}
                   onChange={(value) => {
@@ -338,7 +346,7 @@ function ConfigPanel() {
                 />
                 <Choice
                   name="sound"
-                  row={2}
+                  row={3}
                   value={settings.sound ? "on" : "off"}
                   options={["on", "off"] as const}
                   onChange={(value) => {
@@ -348,7 +356,7 @@ function ConfigPanel() {
                 />
                 <Choice
                   name="corners"
-                  row={3}
+                  row={4}
                   value={settings.rounded ? "rounded" : "square"}
                   options={["rounded", "square"] as const}
                   onChange={(value) => {
@@ -358,7 +366,7 @@ function ConfigPanel() {
                 />
                 <Choice
                   name="spoilers"
-                  row={4}
+                  row={5}
                   value={settings.hideSpoilers ? "hide" : "show"}
                   options={["hide", "show"] as const}
                   onChange={(value) => {

@@ -131,7 +131,7 @@ export function Highlight({ text, query }: { text: string; query: string }) {
   );
 }
 
-function NewPostBadge({ post }: { post: Post }) {
+export function NewPostBadge({ post }: { post: Post }) {
   const [isNew, setIsNew] = useState(false);
   const publishedAt = post.published_time.getTime();
 
@@ -271,7 +271,7 @@ let transitionCounter = 0;
  * Same-document view transition with calm easing (see globals.css) and without the page-level
  * slide. `kind` switches on the matching view-transition names only for the duration.
  */
-export function calmTransition(kind: "window", update: () => void) {
+export function calmTransition(kind: "window" | "interface", update: () => void) {
   const root = document.documentElement;
   if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches)
     return update();

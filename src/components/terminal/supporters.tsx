@@ -13,9 +13,7 @@ export function Supporters() {
           ))}
         </ul>
       )}
-      <p className="mt-4 text-sm text-site-muted">
-        Plus everyone who supported anonymously.
-      </p>
+      <p className="mt-4 text-sm text-site-muted">Plus everyone who supported anonymously.</p>
     </div>
   );
 }

@@ -11,7 +11,7 @@ import { QueryProvider } from "@/providers/query-provider";
 import { focusRing, formatDate, latestPosts, latestSnippets } from "./data";
 import { MoreLink, PostRows, Script, minutes } from "./ui";
 
-function Stars({ rating }: { rating: number }) {
+export function Stars({ rating }: { rating: number }) {
   return (
     <span role="img" aria-label={`${rating} out of 5`}>
       <span aria-hidden="true" className="text-site-heading">
@@ -33,7 +33,7 @@ const sparks = [
 ] as const;
 
 /** Like controls shared by the article header and reading status bar. */
-function LikeButton({
+export function LikeButton({
   state,
   compact = false,
 }: {
@@ -124,6 +124,50 @@ function Meta({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+export function Contents({ headings }: { headings: Post["headings"] }) {
+  if (!headings.length) return null;
+  return (
+    <nav
+      aria-label="Table of contents"
+      className="mt-6 max-w-[72ch] rounded-md border border-site-border bg-site-card px-3 py-2"
+    >
+      <p data-terminal-mark className="text-site-heading">
+        # contents
+      </p>
+      <ol className="mt-1 sm:columns-2 sm:gap-6">
+        {headings.map((heading) => (
+          <li
+            key={heading.slug}
+            className={`break-inside-avoid ${
+              heading.depth === 4 ? "pl-8" : heading.depth === 3 ? "pl-4" : ""
+            }`}
+          >
+            <a
+              href={`#${heading.slug}`}
+              onClick={(event) => {
+                event.preventDefault();
+                const target = document.getElementById(heading.slug);
+                target?.setAttribute("tabindex", "-1");
+                target?.focus({ preventScroll: true });
+                target?.scrollIntoView({
+                  behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+                    ? "instant"
+                    : "smooth",
+                });
+                history.replaceState(history.state, "", `#${heading.slug}`);
+              }}
+              className={`-mx-2 block rounded px-2 py-1 text-site-muted transition-colors hover:bg-site-card-hover hover:text-site-heading md:py-0.5 ${focusRing}`}
+            >
+              <span aria-hidden="true">› </span>
+              {heading.text}
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
 /** A blog post or snippet as `cat post.mdx`: frontmatter header, contents, then the article. */
 export function TerminalPost({ post }: { post: Post }) {
   return (
@@ -159,7 +203,6 @@ function PostContent({ post }: { post: Post }) {
     return () => observer.disconnect();
   }, [post.id]);
 
-  const headings = post.headings;
   const Content = post.Content;
   const folder = post.kind === "blog" ? "~/blog" : "~/snippets";
   const siblings = post.kind === "blog" ? latestPosts : latestSnippets;
@@ -239,44 +282,7 @@ function PostContent({ post }: { post: Post }) {
                   </p>
                 </header>
 
-                {headings.length > 0 && (
-                  <nav
-                    aria-label="Table of contents"
-                    className="mt-6 max-w-[72ch] rounded-md border border-site-border bg-site-card px-3 py-2"
-                  >
-                    <p className="text-site-heading"># contents</p>
-                    <ol className="mt-1 sm:columns-2 sm:gap-6">
-                      {headings.map((heading) => (
-                        <li
-                          key={heading.slug}
-                          className={`break-inside-avoid ${
-                            heading.depth === 4 ? "pl-8" : heading.depth === 3 ? "pl-4" : ""
-                          }`}
-                        >
-                          <a
-                            href={`#${heading.slug}`}
-                            onClick={(event) => {
-                              event.preventDefault();
-                              const target = document.getElementById(heading.slug);
-                              target?.setAttribute("tabindex", "-1");
-                              target?.focus({ preventScroll: true });
-                              target?.scrollIntoView({
-                                behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-                                  ? "instant"
-                                  : "smooth",
-                              });
-                              history.replaceState(history.state, "", `#${heading.slug}`);
-                            }}
-                            className={`-mx-2 block rounded px-2 py-1 text-site-muted transition-colors hover:bg-site-card-hover hover:text-site-heading md:py-0.5 ${focusRing}`}
-                          >
-                            <span aria-hidden="true">› </span>
-                            {heading.text}
-                          </a>
-                        </li>
-                      ))}
-                    </ol>
-                  </nav>
-                )}
+                <Contents headings={post.headings} />
 
                 <div
                   ref={postBody}
