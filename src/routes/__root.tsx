@@ -21,7 +21,6 @@ const settingsScript = `(function(){document.documentElement.dataset.fresh='';tr
 export const Route = createRootRoute({
   head: () => ({
     meta: [
-      { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "generator", content: "TanStack Start" },
     ],
@@ -100,6 +99,8 @@ function Document({ children }: { children: ReactNode }) {
       suppressHydrationWarning
     >
       <head>
+        {/* Must be within the first 1024 bytes, so it goes before the long settings script. */}
+        <meta charSet="utf-8" />
         <script dangerouslySetInnerHTML={{ __html: settingsScript }} />
         <HeadContent />
       </head>
