@@ -1,5 +1,14 @@
 import { Link } from "@tanstack/react-router";
-import { lazy, Suspense, useContext, useRef, useState, createContext, type ReactNode } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useContext,
+  useRef,
+  useState,
+  createContext,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   categories,
@@ -21,6 +30,7 @@ import { LinkPreviews } from "../link-preview";
 import { mdxComponents } from "../mdx";
 import { Sprite } from "../site";
 import { focusRing, formatDate, latestPosts, latestSnippets, sortedSkills } from "../terminal/data";
+import { Presence, PresenceBoundary } from "../terminal/presence";
 import { Contents, LikeButton, Stars } from "../terminal/post";
 import { Supporters } from "../terminal/supporters";
 import { minutes, NewPostBadge } from "../terminal/ui";
@@ -104,7 +114,7 @@ function ToolsView({ path }: { path: string }) {
           </Link>
         ))}
       </nav>
-      <ul className="grid grid-cols-1 gap-2 @md:grid-cols-2 @3xl:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-2 @md:grid-cols-2 @5xl:grid-cols-3">
         {shown.map((tool) => (
           <li key={tool.id}>
             <a
@@ -265,18 +275,28 @@ function SettingsView({ onClearGarden }: { onClearGarden: () => void }) {
   );
 }
 
-export function Hello({ children }: { children?: ReactNode }) {
+export function Hello() {
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex items-center gap-3">
       <span className="os-portrait">
         <Sprite pixelScale={1.5} playing />
       </span>
       <div className="min-w-0">
         <h1 className="os-title">Ashfid</h1>
-        <p className="text-sm text-site-muted">Software engineer · game dev</p>
-        {children}
+        <p className="text-[0.8125rem] text-site-muted">Software engineer · game dev</p>
       </div>
     </div>
+  );
+}
+
+/** What Ashfid is up to on Discord. It answers back when clicked, like in the terminal. */
+export function Status() {
+  return (
+    <p className="os-status">
+      <PresenceBoundary>
+        <Presence />
+      </PresenceBoundary>
+    </p>
   );
 }
 
@@ -284,6 +304,7 @@ function AboutView() {
   return (
     <div className="os-page">
       <Hello />
+      <Status />
       <p className="mt-5 max-w-[60ch] text-[1.0625rem] leading-relaxed">
         Welcome to my digital garden. I write tutorials, game reviews, and break down how game
         mechanics work. No over-engineering, just fun.
@@ -378,7 +399,14 @@ function Reader({ post }: { post: Post }) {
 }
 
 /** What goes inside a window, or fills the screen on a phone. */
-export function ViewContent({ view, onClearGarden }: { view: View; onClearGarden: () => void }) {
+/** Memoised: moving a window mustn't render the article inside it again. */
+export const ViewContent = memo(function ViewContent({
+  view,
+  onClearGarden,
+}: {
+  view: View;
+  onClearGarden: () => void;
+}) {
   if (view.post)
     return (
       <QueryProvider>
@@ -418,4 +446,4 @@ export function ViewContent({ view, onClearGarden }: { view: View; onClearGarden
         </div>
       );
   }
-}
+});

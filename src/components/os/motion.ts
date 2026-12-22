@@ -3,6 +3,23 @@ export type Box = { left: number; top: number; width: number; height: number };
 const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** Run at most once a frame with the latest arguments. `flush` applies a waiting call right away. */
+export function perFrame<Args extends unknown[]>(run: (...args: Args) => void) {
+  let frame = 0;
+  let latest: Args | undefined;
+  const flush = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    if (latest) run(...latest);
+    latest = undefined;
+  };
+  const schedule = (...args: Args) => {
+    latest = args;
+    frame ||= requestAnimationFrame(flush);
+  };
+  return Object.assign(schedule, { flush });
+}
+
 export function boxOf(selector: string): Box | null {
   const box = document.querySelector(selector)?.getBoundingClientRect();
   return box?.width ? box : null;
@@ -12,9 +29,13 @@ export function boxOf(selector: string): Box | null {
 const offset = (from: Box, to: Box) =>
   `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`;
 
-function settle(element: HTMLElement) {
-  for (const animation of element.getAnimations()) if (animation.id === "os") animation.cancel();
+/** Drop whatever is mid-flight, so a drag can take over. */
+export function settle(element: HTMLElement) {
+  // Kept here because asking the element for its animations makes the browser restyle the page.
+  running.get(element)?.cancel();
+  running.delete(element);
 }
+const running = new WeakMap<HTMLElement, Animation>();
 
 /** Resolves to whether it got to finish; false means something newer took over. */
 function play(
@@ -25,7 +46,7 @@ function play(
 ) {
   settle(element);
   const animation = element.animate(frames, { duration, easing, fill: "both" });
-  animation.id = "os";
+  running.set(element, animation);
   return animation.finished.then(
     () => {
       // Whatever is leaving keeps its last frame until React removes it.

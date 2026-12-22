@@ -1,14 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { site, socialLinks } from "$content/index";
-import { useSettings } from "@/providers/settings-provider";
 import { Icon } from "../icon";
-import { InterfaceSwitch, switchInterface } from "../interface-switch";
+import { InterfaceSwitch } from "../interface-switch";
 import { focusRing, latestPosts, latestSnippets } from "../terminal/data";
-import { AppIcon, appById, apps, GlyphTile, PixelTile, type AppId, type View } from "./apps";
-import { boxOf, slide, springBack, zoomIn, zoomOut, type Box } from "./motion";
+import { AppIcon, appById, apps, GlyphTile, LinkTile, type AppId, type View } from "./apps";
+import { boxOf, perFrame, slide, springBack, zoomIn, zoomOut, type Box } from "./motion";
 import { PixelClock } from "./pixel-art";
-import { Hello, PostList, TitleSlot } from "./views";
+import { Hello, PostList, Status, TitleSlot } from "./views";
 
 const dock: AppId[] = ["blog", "snippets"];
 
@@ -16,8 +15,15 @@ const dock: AppId[] = ["blog", "snippets"];
 const parentOf = (view: View) => (view.post ? `/${view.post.kind}` : "/");
 const iconFor = (view: View) => boxOf(`[data-os-home] [data-app-icon="${view.app}"]`);
 
-export function PhoneHome({ now, onSearch }: { now: Date | null; onSearch: () => void }) {
-  const settings = useSettings();
+export function PhoneHome({
+  now,
+  onSearch,
+  onPlant,
+}: {
+  now: Date | null;
+  onSearch: () => void;
+  onPlant: () => void;
+}) {
   const newest = [...latestPosts, ...latestSnippets]
     .sort((a, b) => b.published_time.getTime() - a.published_time.getTime())
     .slice(0, 2);
@@ -36,9 +42,8 @@ export function PhoneHome({ now, onSearch }: { now: Date | null; onSearch: () =>
           <InterfaceSwitch />
         </div>
         <section className="os-widget mt-6">
-          <Hello>
-            <p className="mt-1 text-sm">Welcome to my digital garden.</p>
-          </Hello>
+          <Hello />
+          <Status />
         </section>
         <section className="os-widget mt-3">
           <h2 className="sr-only">Latest</h2>
@@ -62,14 +67,12 @@ export function PhoneHome({ now, onSearch }: { now: Date | null; onSearch: () =>
             ))}
           {socialLinks.map((link) => (
             <a key={link.name} href={link.url} className={`os-app ${focusRing}`}>
-              <PixelTile color={link.name === "RSS" ? "#f0963c" : "#2b2440"}>
-                <Icon name={link.icon} />
-              </PixelTile>
+              <LinkTile link={link} />
               {link.name}
             </a>
           ))}
           <a href={site.supportUrl} className={`os-app ${focusRing}`}>
-            <GlyphTile name="coffee" color="#f7c9a9" />
+            <GlyphTile name="coffee" />
             Coffee
           </a>
         </nav>
@@ -92,16 +95,16 @@ export function PhoneHome({ now, onSearch }: { now: Date | null; onSearch: () =>
           aria-label="Search"
           className={`os-app ${focusRing}`}
         >
-          <GlyphTile name="search" color="#f4eefc" />
+          <GlyphTile name="search" />
         </button>
         <button
           type="button"
-          data-app-icon="terminal"
-          onClick={() => void switchInterface("terminal", settings)}
-          aria-label="Terminal"
+          data-watering-can
+          onClick={onPlant}
+          aria-label="Plant something"
           className={`os-app ${focusRing}`}
         >
-          <GlyphTile name="terminal" color="#1d1830" />
+          <GlyphTile name="water" />
         </button>
       </nav>
     </div>
@@ -190,7 +193,17 @@ function PhoneScreen({
         move === "zoom"
           ? zoomOut(element, iconFor(view))
           : slide(element, move === "push" ? "left" : "right", true);
-      void exit.then((done) => done && onGone());
+      void exit.then((done) => {
+        if (!done) return;
+        onGone();
+        // Hand the keyboard and screen reader back to the icon this came from.
+        if (move === "zoom" && !document.activeElement?.closest("[data-os-window]"))
+          document
+            .querySelector<HTMLElement>(
+              `[data-os-home] a:has([data-app-icon="${view.app}"]), [data-os-home] a[data-app-icon="${view.app}"]`,
+            )
+            ?.focus({ preventScroll: true });
+      });
       return;
     }
     if (move === "zoom") void zoomIn(element, origin() ?? iconFor(view));
@@ -213,14 +226,18 @@ function PhoneScreen({
       if (elapsed > 0) velocity = (last.y - next.clientY) / elapsed;
       last = { y: next.clientY, at: next.timeStamp };
       up = Math.max(0, start.y - next.clientY);
+      follow(next);
+    };
+    const follow = perFrame((next: globalThis.PointerEvent) => {
       const scale = Math.max(0.4, 1 - up / innerHeight);
       const x = (next.clientX - start.x) * Math.min(1, up / 80);
       const left = (innerWidth * (1 - scale)) / 2 + x;
       const top = innerHeight * (1 - scale) - up * 0.35;
       element.style.transform = `translate(${left}px, ${top}px) scale(${scale})`;
       element.style.clipPath = `inset(0 0 0 0 round ${Math.min(44, up / 2)}px)`;
-    };
+    });
     const end = (next: globalThis.PointerEvent) => {
+      follow.flush();
       bar.removeEventListener("pointermove", move);
       bar.removeEventListener("pointerup", end);
       bar.removeEventListener("pointercancel", end);
@@ -242,7 +259,13 @@ function PhoneScreen({
       aria-label={view.title}
       data-os-window
       data-focused="true"
-      inert={leaving}
+      aria-hidden={leaving || undefined}
+      // Not `inert`: that restyles every element of a long post at the moment it starts to move.
+      onClickCapture={(event) => {
+        if (!leaving) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       className="os-screen"
     >
       <header className="os-screen-bar">

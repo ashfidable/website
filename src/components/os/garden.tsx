@@ -1,18 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent } from "react";
-import { useSettings } from "@/providers/settings-provider";
-import {
-  createScene,
-  drawScene,
-  HORIZON,
-  type Palette,
-  type Plant,
-  type Scene,
-} from "./garden-scene";
-import { pixelated, plants, type PlantName } from "./pixel-art";
+import { inPond, layout, type Palette, type Plant } from "./garden-layout";
+import type { GardenUpdate } from "./garden-loop";
+import { plants, type PlantName } from "./plants";
 
 const PLANTS_KEY = "garden-plants";
 const MAX_PLANTS = 80;
-const FRAME_MS = 110;
 const flowers: PlantName[] = ["tulip", "daisy", "sunflower", "bluebell", "mushroom"];
 
 export function readPlants(): Plant[] {
@@ -38,11 +30,22 @@ export function savePlants(next: Plant[]) {
   }
 }
 
+/** The garden is drawn on whole pixels: about 200 across on phones, up to 480 on wide screens. */
+function grid() {
+  const scale = innerWidth < 640 ? 2 : Math.max(3, Math.round(innerWidth / 480));
+  return { scale, width: Math.ceil(innerWidth / scale), height: Math.ceil(innerHeight / scale) };
+}
+
 /** A random plant at a point given as shares of the screen. Nearest last, so it draws in front. */
 export function addPlant(current: Plant[], x: number, y: number, spooky: boolean) {
-  const name =
-    spooky && Math.random() < 0.6 ? "pumpkin" : flowers[Math.floor(Math.random() * flowers.length)];
-  return [...current, { name, x, y, born: Date.now() }]
+  const { width, height } = grid();
+  const wet = inPond(layout(width, height), x * width, y * height);
+  const name = wet
+    ? "lily"
+    : spooky && Math.random() < 0.6
+      ? "pumpkin"
+      : flowers[Math.floor(Math.random() * flowers.length)];
+  return [...current, { name, x, y, born: Date.now() } satisfies Plant]
     .slice(-MAX_PLANTS)
     .sort((a, b) => a.y - b.y);
 }
@@ -65,76 +68,96 @@ function readPalette(): Palette {
   };
 }
 
+/** Hands the canvas to a worker, or draws on the page in browsers that can't. */
+function plantCanvas(canvas: HTMLCanvasElement) {
+  const ready = () => (canvas.dataset.ready = "");
+  if (typeof canvas.transferControlToOffscreen !== "function" || typeof Worker === "undefined") {
+    const loop = import("./garden-loop").then(({ startGarden }) => startGarden(canvas, ready));
+    const send = (message: GardenUpdate) =>
+      void loop.then(
+        (update) => update(message),
+        () => {}, // Offline: the plain sky and grass behind the canvas stay.
+      );
+    return { send, stop: () => send({ running: false }) };
+  }
+  const worker = new Worker(new URL("./garden-worker.ts", import.meta.url), { type: "module" });
+  worker.onmessage = ready;
+  const offscreen = canvas.transferControlToOffscreen();
+  worker.postMessage({ canvas: offscreen }, [offscreen]);
+  return {
+    send: (message: GardenUpdate) => worker.postMessage(message),
+    stop: () => worker.terminate(),
+  };
+}
+
 /** The wallpaper: a pixel garden in the theme's colours. Tapping the grass plants something. */
 export function Garden({
   planted,
+  covered,
   onPlant,
 }: {
   planted: Plant[];
+  /** Something fills the screen in front of it, so there's nothing to animate for. */
+  covered: boolean;
   onPlant: (x: number, y: number) => void;
 }) {
-  const { theme, communityTheme } = useSettings();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const sceneRef = useRef<Scene>(undefined);
-  const plantedRef = useRef(planted);
-  plantedRef.current = planted;
+  const host = useRef<HTMLDivElement>(null);
+  const garden = useRef<ReturnType<typeof plantCanvas>>(undefined);
 
-  // A layout effect, so the first paint (and the switch transition) already has the garden in it.
   useLayoutEffect(() => {
-    const canvas = canvasRef.current!;
+    // A canvas can only be handed over once, so each mount makes its own.
+    const canvas = document.createElement("canvas");
+    canvas.className = "os-garden-canvas";
+    host.current!.appendChild(canvas);
+    garden.current = plantCanvas(canvas);
     const build = () => {
-      // Whole pixels only: about 240 across on phones and up to 480 on wide screens.
-      const scale = innerWidth < 640 ? 2 : Math.max(3, Math.round(innerWidth / 480));
-      const width = Math.ceil(innerWidth / scale);
-      const height = Math.ceil(innerHeight / scale);
+      const { scale, width, height } = grid();
       if (!width || !height) return;
-      canvas.width = width;
-      canvas.height = height;
       canvas.style.width = `${width * scale}px`;
       canvas.style.height = `${height * scale}px`;
-      sceneRef.current = createScene(width, height, readPalette());
-      drawScene(canvas.getContext("2d")!, sceneRef.current, plantedRef.current, 0);
+      garden.current?.send({ width, height, palette: readPalette() });
     };
     build();
     // Themes land on the root element, so follow it instead of racing the provider's effect.
     const observer = new MutationObserver(build);
     observer.observe(document.documentElement, { attributeFilter: ["data-theme", "style"] });
-    window.addEventListener("resize", build);
+    let frame = 0;
+    const onResize = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(build);
+    };
+    window.addEventListener("resize", onResize);
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", build);
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", onResize);
+      garden.current?.stop();
+      canvas.remove();
     };
-  }, [theme, communityTheme]);
-
-  useEffect(() => {
-    const context = canvasRef.current!.getContext("2d")!;
-    const still = matchMedia("(prefers-reduced-motion: reduce)");
-    let frame = 0;
-    let last = 0;
-    const loop = (now: number) => {
-      frame = requestAnimationFrame(loop);
-      if (now - last < FRAME_MS) return;
-      last = now;
-      if (sceneRef.current)
-        drawScene(context, sceneRef.current, plantedRef.current, still.matches ? 0 : now / 1000);
-    };
-    frame = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(frame);
   }, []);
 
+  useEffect(() => garden.current?.send({ planted }), [planted]);
+
+  useEffect(() => {
+    const still = matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () =>
+      garden.current?.send({ running: !covered && !document.hidden && !still.matches });
+    update();
+    document.addEventListener("visibilitychange", update);
+    still.addEventListener("change", update);
+    return () => {
+      document.removeEventListener("visibilitychange", update);
+      still.removeEventListener("change", update);
+    };
+  }, [covered]);
+
   const plant = (event: PointerEvent) => {
-    const y = event.clientY / innerHeight;
-    if (event.button === 0 && y > HORIZON + 0.03) onPlant(event.clientX / innerWidth, y);
+    const { scale, height, width } = grid();
+    if (event.button !== 0 || event.clientY / scale < layout(width, height).horizon + 8) return;
+    onPlant(event.clientX / innerWidth, event.clientY / innerHeight);
   };
 
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      data-os-garden
-      onPointerDown={plant}
-      className="absolute left-0 top-0 max-w-none"
-      style={pixelated}
-    />
+    <div ref={host} aria-hidden="true" data-os-garden onPointerDown={plant} className="os-garden" />
   );
 }

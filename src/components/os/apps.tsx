@@ -34,7 +34,15 @@ export type View = {
   size: [number, number];
 };
 
+/** The same path always gives the same object, so an open window can tell nothing has changed. */
 export function viewForPath(pathname: string, hash = ""): View | null {
+  const key = `${pathname}#${hash}`;
+  if (!views.has(key)) views.set(key, findView(pathname, hash));
+  return views.get(key)!;
+}
+const views = new Map<string, View | null>();
+
+function findView(pathname: string, hash: string): View | null {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (path === "/") {
     const app = apps.find((item) => item.path === `/#${hash}`);
@@ -54,7 +62,7 @@ export function viewForPath(pathname: string, hash = ""): View | null {
   return { id: "missing", title: "Not found", path, app: null, size: [460, 300] };
 }
 
-export function PixelTile({
+function PixelTile({
   color,
   children,
   className = "",
@@ -88,18 +96,31 @@ export function AppIcon({ id, className }: { id: AppId; className?: string }) {
   );
 }
 
-export function GlyphTile({
-  name,
-  color,
-  className,
-}: {
-  name: PixelName;
-  color: string;
-  className?: string;
-}) {
+/** Dock icons that do something, or go somewhere, instead of opening an app. */
+const glyphs = {
+  water: "#a7dd8b",
+  search: "#e9def8",
+  coffee: "#f7c9a9",
+  github: "#2b2440",
+  rss: "#f0963c",
+  terminal: "#1d1830",
+} satisfies Partial<Record<PixelName, string>>;
+
+export function GlyphTile({ name, className }: { name: keyof typeof glyphs; className?: string }) {
   return (
-    <PixelTile color={color} className={className}>
+    <PixelTile color={glyphs[name]} className={className}>
       <PixelArt name={name} />
+    </PixelTile>
+  );
+}
+
+/** Links from the site's own list, which may gain ones that haven't been drawn yet. */
+export function LinkTile({ link }: { link: { name: string; icon: string } }) {
+  const name = link.name.toLowerCase();
+  if (name === "github" || name === "rss") return <GlyphTile name={name} />;
+  return (
+    <PixelTile color={glyphs.github}>
+      <Icon name={link.icon} />
     </PixelTile>
   );
 }
