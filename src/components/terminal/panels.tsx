@@ -259,7 +259,7 @@ function ConfigPanel() {
         {
           command: "nano config.toml",
           label: "Config",
-          staggerRows: 6,
+          staggerRows: 7,
           content: (
             <div className="space-y-3">
               <NoScript>
@@ -367,8 +367,18 @@ function ConfigPanel() {
                   }}
                 />
                 <Choice
-                  name="spoilers"
+                  name="holidays"
                   row={5}
+                  value={settings.decorations ? "on" : "off"}
+                  options={["on", "off"] as const}
+                  onChange={(value) => {
+                    if ((value === "on") !== settings.decorations) settings.toggleDecorations();
+                    click();
+                  }}
+                />
+                <Choice
+                  name="spoilers"
+                  row={6}
                   value={settings.hideSpoilers ? "hide" : "show"}
                   options={["hide", "show"] as const}
                   onChange={(value) => {

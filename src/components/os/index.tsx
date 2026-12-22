@@ -220,12 +220,7 @@ export function Desktop() {
   };
 
   const plant = (x: number, y: number) => {
-    const next = addPlant(
-      planted,
-      x,
-      y,
-      settings.theme === "halloween" && !settings.communityTheme,
-    );
+    const next = addPlant(planted, x, y, settings.season);
     setPlanted(next);
     savePlants(next);
     navigator.vibrate?.(8);
@@ -343,6 +338,7 @@ export function Desktop() {
 }
 
 const Widgets = memo(function Widgets({ hint }: { hint: boolean }) {
+  const { season } = useSettings();
   const newest = [...latestPosts, ...latestSnippets]
     .sort((a, b) => b.published_time.getTime() - a.published_time.getTime())
     .slice(0, 4);
@@ -360,7 +356,11 @@ const Widgets = memo(function Widgets({ hint }: { hint: boolean }) {
         <h2 className="px-2 pb-1 text-sm font-semibold text-site-muted">Fresh from the garden</h2>
         <PostList posts={newest} compact />
       </section>
-      {hint && <p className="os-hint">Click the grass to plant something.</p>}
+      {hint && (
+        <p className="os-hint">
+          Click the {season === "christmas" ? "snow" : "grass"} to plant something.
+        </p>
+      )}
     </div>
   );
 });

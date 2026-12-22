@@ -51,7 +51,7 @@ async function loadWithCode(path: string) {
   await (await loadContent(path)).CodeBlock?.load();
 }
 
-export const { site, terminal, socialLinks, categories, tools, skills } = config;
+export const { site, terminal, seasons, socialLinks, categories, tools, skills } = config;
 
 export const posts: Post[] = Object.entries(postMetadata).map(([path, module]) => {
   const relative = path.replace("./posts/", "").replace(/\.mdx$/, "");

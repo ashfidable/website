@@ -239,6 +239,15 @@ function SettingsView({ onClearGarden }: { onClearGarden: () => void }) {
           }}
         />
         <Toggle
+          label="Holiday decorations"
+          about="Snow at Christmas and ghosts at Halloween"
+          on={settings.decorations}
+          onChange={() => {
+            settings.toggleDecorations();
+            click();
+          }}
+        />
+        <Toggle
           label="Hide spoilers"
           about="Cover spoiler images in game reviews"
           on={settings.hideSpoilers}

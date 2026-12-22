@@ -52,6 +52,7 @@ export function pine(
   size: number,
   tones: Rgb[],
   light: number,
+  snow?: Rgb,
 ) {
   const [shade, body, shine] = tones;
   const tier = Math.max(3, Math.round(size / 4.5));
@@ -65,7 +66,13 @@ export function pine(
       surface.set(
         x + across,
         y - size + row,
-        edge || lit < -half * 0.25 ? shade : lit > half * 0.35 ? shine : body,
+        snow && step < tier * 0.5 && noise((x + across) / 1.7, (y + row) / 1.7) > 0.36
+          ? snow
+          : edge || lit < -half * 0.25
+            ? shade
+            : lit > half * 0.35
+              ? shine
+              : body,
       );
     }
   }

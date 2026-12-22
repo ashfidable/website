@@ -72,6 +72,7 @@ const COMMANDS = [
   "print",
   "meow",
   "pspsps",
+  "christmas",
 ];
 
 /** Ways to leave the terminal. Only on their own, so "desktop apps" is still a search. */
@@ -126,6 +127,30 @@ const helpRows = [
   ["desktop", "leave the terminal for windows and apps (also: mobile, gui, startx)"],
   ["clear", "back to where you were"],
 ];
+
+function Christmas() {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const next = new Date(today.getFullYear(), 11, 25);
+  // Boxing Day onwards counts down to next year's.
+  if (next < today) next.setFullYear(next.getFullYear() + 1);
+  const sleeps = Math.round((next.getTime() - today.getTime()) / 86_400_000);
+  return (
+    <div className="space-y-2">
+      <pre aria-hidden="true" className="leading-tight text-green-500">{`    *
+   /o\\
+  /_*_\\
+ /o_ _*\\
+/_*_o_ _\\
+   | |`}</pre>
+      <p>
+        {sleeps
+          ? `${sleeps} ${sleeps === 1 ? "sleep" : "sleeps"} until Christmas`
+          : "Merry Christmas from the garden! 🎄"}
+      </p>
+    </div>
+  );
+}
 
 /* ---------------------------------------------------------------------------------------------- */
 /* Window controls: close is decoration, minimize docks the window, maximize fills the screen. */
@@ -399,6 +424,7 @@ export function TerminalShell({ children }: { children: ReactNode }) {
             key,
             isPost && key === "any word" ? "find and highlight text in this post" : about,
           ]),
+          ...(settings.season === "christmas" ? [["christmas", "count the sleeps"]] : []),
           [
             "grep <text>",
             isPost
@@ -527,6 +553,8 @@ export function TerminalShell({ children }: { children: ReactNode }) {
         if ((arg === "on") !== settings.sound) settings.toggleSound();
         if (arg === "on") playAudio("/audio/sound_toggle_on.mp3");
         return say(command, `✓ sound ${arg}`);
+      case "christmas":
+        return say(command, <Christmas />);
       case "clear":
         return setOutput(null);
       case "sudo":
@@ -697,6 +725,12 @@ export function TerminalShell({ children }: { children: ReactNode }) {
             </Link>
           ))}
         </nav>
+
+        <div aria-hidden="true" className="christmas-lights">
+          <span className="christmas-wire" />
+          <span className="christmas-bulbs" />
+          <span className="christmas-bulbs" />
+        </div>
 
         {/* Panel — route content stays mounted (hidden) while search/command output shows. */}
         <div

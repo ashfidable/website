@@ -1,4 +1,6 @@
 import { applyCommunityTheme, isCommunityTheme, type CommunityTheme } from "@/lib/community-theme";
+import { seasonOn, type Season } from "@/lib/seasons";
+import { seasons } from "$content/index";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export const themeNames = [
@@ -44,8 +46,11 @@ type Settings = {
   sound: boolean;
   hideSpoilers: boolean;
   shortcuts: boolean;
+  decorations: boolean;
 };
 type SettingsContextValue = Settings & {
+  /** What the site is dressed up for, if anything. */
+  season: Season | undefined;
   changeTheme: (theme: ThemeName) => void;
   saveCommunityTheme: (theme: CommunityTheme) => void;
   setInterface: (value: Interface) => void;
@@ -53,6 +58,7 @@ type SettingsContextValue = Settings & {
   toggleSound: () => void;
   toggleSpoilers: () => void;
   toggleShortcuts: () => void;
+  toggleDecorations: () => void;
 };
 
 const defaults: Settings = {
@@ -63,6 +69,7 @@ const defaults: Settings = {
   sound: true,
   hideSpoilers: true,
   shortcuts: true,
+  decorations: true,
 };
 const SettingsContext = createContext<SettingsContextValue | null>(null);
 
@@ -80,6 +87,7 @@ function readSettings(): Settings {
         sound: parsed.sound ?? defaults.sound,
         hideSpoilers: parsed.hideSpoilers ?? defaults.hideSpoilers,
         shortcuts: parsed.shortcuts ?? defaults.shortcuts,
+        decorations: parsed.decorations ?? defaults.decorations,
         theme: themeNames.includes(parsed.theme as ThemeName)
           ? (parsed.theme as ThemeName)
           : defaults.theme,
@@ -90,6 +98,12 @@ function readSettings(): Settings {
     ...defaults,
     theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
   };
+}
+
+/** The Halloween theme is always spooky; otherwise the dates in site.config.json decide. */
+function seasonFor({ theme, communityTheme, decorations }: Settings) {
+  if (theme === "halloween" && !communityTheme) return "halloween";
+  return decorations ? seasonOn(seasons, new Date()) : undefined;
 }
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
@@ -103,8 +117,12 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     setSettings(saved);
     setLoaded(true);
   }, []);
+  // Unknown until the visitor's own date and settings are read, like on the server.
+  const season = loaded ? seasonFor(settings) : undefined;
   useEffect(() => {
     if (!loaded) return;
+    if (season) document.documentElement.dataset.season = season;
+    else delete document.documentElement.dataset.season;
     document.documentElement.dataset.interface = settings.interface;
     document.documentElement.dataset.theme = settings.communityTheme?.mode ?? settings.theme;
     applyCommunityTheme(settings.communityTheme);
@@ -114,11 +132,12 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     } catch {
       // Preferences still work for this session when browser storage is unavailable.
     }
-  }, [settings, loaded]);
+  }, [settings, loaded, season]);
 
   const value = useMemo<SettingsContextValue>(
     () => ({
       ...settings,
+      season,
       changeTheme: (theme) =>
         setSettings((current) => ({ ...current, theme, communityTheme: null })),
       saveCommunityTheme: (communityTheme) =>
@@ -128,10 +147,12 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       toggleSound: () => setSettings((current) => ({ ...current, sound: !current.sound })),
       toggleShortcuts: () =>
         setSettings((current) => ({ ...current, shortcuts: !current.shortcuts })),
+      toggleDecorations: () =>
+        setSettings((current) => ({ ...current, decorations: !current.decorations })),
       toggleSpoilers: () =>
         setSettings((current) => ({ ...current, hideSpoilers: !current.hideSpoilers })),
     }),
-    [settings],
+    [settings, season],
   );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

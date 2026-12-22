@@ -2,7 +2,7 @@
 @import "./themes.css" layer(base);
 @import "./animations.css" layer(base);
 @import "./terminal.css" layer(components);
-@import "./halloween.css" layer(components);
+@import "./seasons.css" layer(components);
 /* The shader previews: loaded up front, or posts jump by the preview's height when these arrive. */
 @import "../components/preview-controls.css";
 @import "../components/toon-snow/snow.css";

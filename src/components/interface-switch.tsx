@@ -12,6 +12,9 @@ export async function loadDesktop() {
   loaded ??= (await import("./os")).Desktop;
   return loaded;
 }
+// Visitors who picked the desktop before shouldn't wait for the page to start up first.
+if (typeof document !== "undefined" && document.documentElement.dataset.interface === "desktop")
+  loadDesktop().catch(() => {});
 
 /** Morph between the terminal window and the terminal's icon on the desktop. */
 export async function switchInterface(

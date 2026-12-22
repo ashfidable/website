@@ -1,0 +1,201 @@
+.season-background {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+html[data-season] .season-background {
+  display: block;
+}
+/* The desktop has its own wallpaper on top. */
+html[data-interface="desktop"] .season-background {
+  display: none;
+}
+.season-background > * {
+  display: none;
+}
+html[data-season="halloween"] .season-halloween,
+html[data-season="christmas"] .season-christmas {
+  display: block;
+}
+
+html[data-season] [data-site-shell] {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-season] section[data-terminal-window] {
+  background-color: color-mix(in srgb, var(--color-card-background) 88%, transparent);
+}
+
+.season-friend {
+  position: absolute;
+  color: #f2e8da;
+  font-family: var(--font-mono, monospace);
+  font-size: clamp(6px, 0.65vw, 9px);
+  line-height: 1.1;
+  opacity: 0.4;
+}
+pre.season-friend,
+.season-friend pre {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-variant-ligatures: none;
+  letter-spacing: 0;
+  white-space: pre;
+}
+/* `font: inherit` would hand the art the page's text size. */
+pre.season-friend {
+  font-family: var(--font-mono, monospace);
+  font-size: clamp(6px, 0.65vw, 9px);
+  line-height: 1.1;
+}
+
+.halloween-bat-one,
+.halloween-bat-two {
+  color: #c49aef;
+}
+
+.halloween-ghost-one {
+  left: 3%;
+  top: 19%;
+}
+.halloween-bat-one {
+  right: 3%;
+  top: 12%;
+}
+.halloween-ghost-two {
+  right: 4%;
+  top: 65%;
+}
+.halloween-bat-two {
+  left: 4%;
+  top: 55%;
+}
+.halloween-pumpkin {
+  color: #ff9b45;
+  left: 7%;
+  bottom: 3%;
+}
+
+/* ---- Christmas ---- */
+.season-christmas .season-friend {
+  color: color-mix(in srgb, var(--color-body-text) 70%, #6fa3dc);
+  opacity: 0.55;
+}
+.season-christmas .christmas-fir {
+  right: 3%;
+  bottom: 5%;
+  color: #3f9f66;
+  opacity: 0.85;
+}
+.christmas-fir pre + pre {
+  position: absolute;
+  inset: 0;
+  font-weight: 700;
+  animation: christmas-twinkle 2.4s steps(2, jump-none) infinite alternate;
+}
+.christmas-red {
+  color: #ef5b5f;
+}
+.christmas-fir .christmas-gold {
+  color: #f0b83c;
+  animation-delay: -2.4s;
+}
+.christmas-snowman {
+  left: 3%;
+  bottom: 5%;
+}
+.season-christmas .christmas-present {
+  left: 4%;
+  top: 44%;
+  color: #e5565b;
+  opacity: 0.65;
+}
+.christmas-flake-one {
+  left: 5%;
+  top: 14%;
+}
+.christmas-flake-two {
+  right: 5%;
+  top: 22%;
+}
+@keyframes christmas-twinkle {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.christmas-snow {
+  position: absolute;
+  inset: 0;
+  image-rendering: pixelated;
+}
+
+/* A string of lights under the tabs. Two layers of bulbs take turns being lit. */
+.christmas-lights {
+  --wire: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 8' shape-rendering='crispEdges'%3E%3Cpath fill='%233f7d58' d='M0 0h3v1h-3z'/%3E%3Cpath fill='%233f7d58' d='M3 1h4v1h-4z'/%3E%3Cpath fill='%233f7d58' d='M7 2h19v1h-19z'/%3E%3Cpath fill='%233f7d58' d='M26 1h4v1h-4z'/%3E%3Cpath fill='%233f7d58' d='M30 0h5v1h-5z'/%3E%3Cpath fill='%233f7d58' d='M35 1h4v1h-4z'/%3E%3Cpath fill='%233f7d58' d='M39 2h19v1h-19z'/%3E%3Cpath fill='%233f7d58' d='M58 1h4v1h-4z'/%3E%3Cpath fill='%233f7d58' d='M62 0h2v1h-2z'/%3E%3Cpath fill='%232b5a40' d='M3 2h2v1h-2z'/%3E%3Cpath fill-opacity='.55' fill='%23ef5b5f' d='M3 3h2v3h-2z'/%3E%3Cpath fill='%232b5a40' d='M11 3h2v1h-2z'/%3E%3Cpath fill-opacity='.55' fill='%23f0b83c' d='M11 4h2v3h-2z'/%3E%3Cpath fill='%232b5a40' d='M19 3h2v1h-2z'/%3E%3Cpath fill-opacity='.55' fill='%234fb873' d='M19 4h2v3h-2z'/%3E%3Cpath fill='%232b5a40' d='M27 2h2v1h-2z'/%3E%3Cpath fill-opacity='.55' fill='%235b9bf0' d='M27 3h2v3h-2z'/%3E%3Cpath fill='%232b5a40' d='M35 2h2v1h-2z'/%3E%3Cpath fill-opacity='.55' fill='%23e87bb5' d='M35 3h2v3h-2z'/%3E%3Cpath fill='%232b5a40' d='M43 3h2v1h-2z'/%3E%3Cpath fill-opacity='.55' fill='%23ef5b5f' d='M43 4h2v3h-2z'/%3E%3Cpath fill='%232b5a40' d='M51 3h2v1h-2z'/%3E%3Cpath fill-opacity='.55' fill='%234fb873' d='M51 4h2v3h-2z'/%3E%3Cpath fill='%232b5a40' d='M59 2h2v1h-2z'/%3E%3Cpath fill-opacity='.55' fill='%23f0b83c' d='M59 3h2v3h-2z'/%3E%3C/svg%3E");
+  --bulbs: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 8' shape-rendering='crispEdges'%3E%3Cpath fill='%23ef5b5f' d='M3 3h2v3h-2z'/%3E%3Cpath fill='%23ffb3b3' d='M3 3h1v1h-1z'/%3E%3Cpath fill='%234fb873' d='M19 4h2v3h-2z'/%3E%3Cpath fill='%23b5f0c6' d='M19 4h1v1h-1z'/%3E%3Cpath fill='%23e87bb5' d='M35 3h2v3h-2z'/%3E%3Cpath fill='%23ffc9e4' d='M35 3h1v1h-1z'/%3E%3Cpath fill='%234fb873' d='M51 4h2v3h-2z'/%3E%3Cpath fill='%23b5f0c6' d='M51 4h1v1h-1z'/%3E%3C/svg%3E");
+  --bulbs-too: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 8' shape-rendering='crispEdges'%3E%3Cpath fill='%23f0b83c' d='M11 4h2v3h-2z'/%3E%3Cpath fill='%23ffe9a8' d='M11 4h1v1h-1z'/%3E%3Cpath fill='%235b9bf0' d='M27 3h2v3h-2z'/%3E%3Cpath fill='%23bcd8ff' d='M27 3h1v1h-1z'/%3E%3Cpath fill='%23ef5b5f' d='M43 4h2v3h-2z'/%3E%3Cpath fill='%23ffb3b3' d='M43 4h1v1h-1z'/%3E%3Cpath fill='%23f0b83c' d='M59 3h2v3h-2z'/%3E%3Cpath fill='%23ffe9a8' d='M59 3h1v1h-1z'/%3E%3C/svg%3E");
+  display: none;
+}
+html[data-season="christmas"]:not([data-interface="desktop"]) .christmas-lights {
+  position: relative;
+  z-index: 2;
+  display: block;
+  height: 0;
+  pointer-events: none;
+}
+.christmas-lights > span {
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 16px;
+  background-repeat: repeat-x;
+  background-size: 128px 16px;
+  image-rendering: pixelated;
+}
+.christmas-lights > .christmas-wire {
+  background-image: var(--wire);
+}
+.christmas-lights > .christmas-bulbs {
+  background-image: var(--bulbs);
+  animation: christmas-twinkle 1.8s steps(2, jump-none) infinite alternate;
+}
+.christmas-lights > .christmas-bulbs + .christmas-bulbs {
+  background-image: var(--bulbs-too);
+  animation-delay: -1.8s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .christmas-fir pre + pre,
+  .christmas-lights > .christmas-bulbs {
+    animation: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .halloween-bat-two,
+  .halloween-pumpkin,
+  .christmas-present {
+    display: none;
+  }
+  .season-friend {
+    font-size: 6px;
+  }
+}
+
+@media print {
+  .season-background,
+  .christmas-lights {
+    display: none !important;
+  }
+}
