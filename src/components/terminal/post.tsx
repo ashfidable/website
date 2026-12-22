@@ -84,7 +84,7 @@ export function LikeButton({
       </span>
       <span
         key={`count-${likes.total}`}
-        className={`inline-block min-w-[2ch] tabular-nums ${likes.taps > tapsOnMount ? "like-heart-hit" : ""}`}
+        className={`inline-block min-w-[3ch] text-center tabular-nums ${likes.taps > tapsOnMount ? "like-heart-hit" : ""}`}
       >
         {pending ? "…" : likes.total}
       </span>
