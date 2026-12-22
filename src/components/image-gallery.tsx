@@ -4,6 +4,7 @@ import type { OptimizedImage } from "$content/post-images";
 import { useSettings } from "@/providers/settings-provider";
 import { playAudio } from "@/utils/play-audio";
 import { Icon } from "./icon";
+import { NoScript } from "./no-script";
 import { focusRing } from "./terminal/data";
 import { linkClass } from "./terminal/ui";
 
@@ -155,7 +156,7 @@ export function ImageGallery({ images, altPrefix, pageSize, spoiler = false }: I
           </footer>
         )}
       </section>
-      <noscript>
+      <NoScript>
         <details className="my-6 rounded border border-site-border p-3">
           <summary className="cursor-pointer text-site-heading">
             {altPrefix}: {images.length} images{spoiler ? " (contains spoilers)" : ""}
@@ -170,7 +171,7 @@ export function ImageGallery({ images, altPrefix, pageSize, spoiler = false }: I
             ))}
           </ul>
         </details>
-      </noscript>
+      </NoScript>
 
       {viewerStart !== null && (
         <ImageViewer

@@ -41,8 +41,10 @@ export function PhoneHome({
           </div>
           <InterfaceSwitch />
         </div>
-        <section className="os-widget mt-6">
-          <Hello />
+        <section className="os-widget mt-5">
+          <Hello>
+            <p className="mt-1 text-[0.8125rem]">Welcome to my digital garden.</p>
+          </Hello>
           <Status />
         </section>
         <section className="os-widget mt-3">

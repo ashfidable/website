@@ -13,6 +13,8 @@ import { categories, tools } from "$content/index";
 import { themeNames, useSettings, type ThemeName } from "@/providers/settings-provider";
 import { playAudio } from "@/utils/play-audio";
 import { Icon } from "../icon";
+import { NoScript } from "../no-script";
+import { ThemeBrowserLoading } from "./theme-browser-loading";
 import { switchInterface } from "../interface-switch";
 import { themeLabels } from "@/providers/settings-provider";
 import { Sprite } from "../site";
@@ -260,11 +262,11 @@ function ConfigPanel() {
           staggerRows: 6,
           content: (
             <div className="space-y-3">
-              <noscript>
+              <NoScript>
                 <p>
                   Enable JavaScript to change preferences. All pages are still available to read.
                 </p>
-              </noscript>
+              </NoScript>
               <div data-js-only className="space-y-3">
                 <p className="text-site-muted"># pick an option — changes save automatically</p>
                 <Choice<ThemeName>
@@ -322,7 +324,7 @@ function ConfigPanel() {
                 >
                   <div className="min-h-0 overflow-hidden">
                     {browserOpened && (
-                      <Suspense fallback={null}>
+                      <Suspense fallback={<ThemeBrowserLoading />}>
                         <ThemeBrowser />
                       </Suspense>
                     )}

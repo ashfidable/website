@@ -94,32 +94,33 @@ function ThemeRow({ pack }: { pack: ThemePack }) {
 
   return (
     <li className="space-y-2 py-2">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <p className="min-w-0 break-words text-site-foreground">
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 truncate text-site-foreground">
           {pack.displayName || pack.name}{" "}
           <span className="text-xs text-site-muted">by {pack.namespace}</span>
         </p>
-        <div className="flex gap-2">
+        {/* Wide enough for every label, so neither button moves the other as it answers. */}
+        <div className="flex shrink-0 gap-2">
           <button
             type="button"
-            className={control}
+            className={`${control} min-w-20`}
             aria-expanded={view === "preview"}
             disabled={!!pending}
             onClick={togglePreview}
           >
-            {pending === "preview" ? "Loading…" : view === "preview" ? "Hide preview" : "Preview"}
+            {pending === "preview" ? "Loading" : view === "preview" ? "Hide" : "Preview"}
           </button>
           <button
             type="button"
-            className={primary}
+            className={`${primary} min-w-24`}
             disabled={!!pending || (applied && themes.length < 2)}
             onClick={apply}
           >
             {pending === "apply"
-              ? "Applying…"
+              ? "Applying"
               : applied
                 ? themes.length > 1
-                  ? "Change version"
+                  ? "Versions"
                   : "Applied ✓"
                 : "Apply"}
           </button>

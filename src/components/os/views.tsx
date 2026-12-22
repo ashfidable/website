@@ -32,6 +32,7 @@ import { Sprite } from "../site";
 import { focusRing, formatDate, latestPosts, latestSnippets, sortedSkills } from "../terminal/data";
 import { Presence, PresenceBoundary } from "../terminal/presence";
 import { Contents, LikeButton, Stars } from "../terminal/post";
+import { ThemeBrowserLoading } from "../terminal/theme-browser-loading";
 import { Supporters } from "../terminal/supporters";
 import { minutes, NewPostBadge } from "../terminal/ui";
 import { PostIcon, type View } from "./apps";
@@ -213,7 +214,7 @@ function SettingsView({ onClearGarden }: { onClearGarden: () => void }) {
             : "Browse community themes"}
       </button>
       {browsing && (
-        <Suspense fallback={<p className="mt-3 text-site-muted">Loading themes…</p>}>
+        <Suspense fallback={<ThemeBrowserLoading />}>
           <ThemeBrowser />
         </Suspense>
       )}
@@ -275,7 +276,7 @@ function SettingsView({ onClearGarden }: { onClearGarden: () => void }) {
   );
 }
 
-export function Hello() {
+export function Hello({ children }: { children?: ReactNode }) {
   return (
     <div className="flex items-center gap-3">
       <span className="os-portrait">
@@ -284,6 +285,7 @@ export function Hello() {
       <div className="min-w-0">
         <h1 className="os-title">Ashfid</h1>
         <p className="text-[0.8125rem] text-site-muted">Software engineer · game dev</p>
+        {children}
       </div>
     </div>
   );

@@ -3,6 +3,10 @@
 @import "./animations.css" layer(base);
 @import "./terminal.css" layer(components);
 @import "./halloween.css" layer(components);
+/* The shader previews: loaded up front, or posts jump by the preview's height when these arrive. */
+@import "../components/preview-controls.css";
+@import "../components/toon-snow/snow.css";
+@import "../components/toon-water/water.css";
 
 @theme inline {
   --color-site-page: var(--color-background-body);
@@ -180,6 +184,35 @@ html[data-terminal="true"] body {
   }
   section[data-terminal-window] > footer {
     padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+  }
+}
+
+/* A long post reaches the browser before the prompt and status bar under it. Keep their places,
+   so they don't push each other up as they arrive. */
+section[data-terminal-window] > form {
+  min-height: 49px;
+}
+section[data-terminal-window]:not(:has(> footer)) {
+  padding-bottom: 41px;
+}
+section[data-terminal-window]:not(:has(> form)) {
+  padding-bottom: 90px;
+}
+section[data-terminal-window] > footer {
+  min-height: 41px;
+}
+section[data-terminal-window] > footer > nav:not(:has(> span[data-js-only])) {
+  min-width: 149px;
+}
+@media (min-width: 40rem) {
+  section[data-terminal-window] > form {
+    min-height: 41px;
+  }
+  section[data-terminal-window]:not(:has(> form)) {
+    padding-bottom: 82px;
+  }
+  section[data-terminal-window] > footer > nav:not(:has(> span[data-js-only])) {
+    min-width: 306px;
   }
 }
 

@@ -1,7 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "./icon";
 import { focusRing } from "./terminal/data";
-import "./preview-controls.css";
 
 /** Toolbar for interactive previews: sliders on the left, icon buttons on the right. */
 export function PreviewControls({
