@@ -1,39 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { NoScript } from "../no-script";
 import { PreviewButton, PreviewButtons, PreviewControls, PreviewSlider } from "../preview-controls";
-import type { createWaterScene } from "./scene";
+import { usePreviewScene } from "../use-preview-scene";
 
 export function ToonWater() {
-  const host = useRef<HTMLDivElement>(null);
-  const scene = useRef<ReturnType<typeof createWaterScene> | null>(null);
-  const [status, setStatus] = useState("");
-  const [ready, setReady] = useState(false);
-  const [paused, setPaused] = useState(false);
+  const { host, scene, status, ready, paused, togglePaused } = usePreviewScene(() =>
+    import("./scene").then((module) => module.createWaterScene),
+  );
   const [waves, setWaves] = useState(0.14);
   const [foam, setFoam] = useState(0.8);
-  useEffect(() => {
-    let cancelled = false;
-    import("./scene")
-      .then(({ createWaterScene }) => {
-        if (cancelled || !host.current) return;
-        try {
-          scene.current = createWaterScene(host.current);
-          setPaused(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-          setReady(true);
-        } catch {
-          setStatus("The preview needs WebGL. You can still read the shaders below.");
-        }
-      })
-      .catch(() => {
-        if (!cancelled)
-          setStatus("The preview could not load. Refresh to try again; the shaders are below.");
-      });
-    return () => {
-      cancelled = true;
-      scene.current?.dispose();
-      scene.current = null;
-    };
-  }, []);
   return (
     <figure className="toon-water">
       <div className="toon-water-stage">
@@ -78,10 +53,7 @@ export function ToonWater() {
           <PreviewButton
             icon={paused ? "mdi:play" : "mdi:pause"}
             label={paused ? "Play" : "Pause"}
-            onClick={() => {
-              scene.current?.setPaused(!paused);
-              setPaused(!paused);
-            }}
+            onClick={togglePaused}
           />
           <PreviewButton
             icon="mdi:camera-retake-outline"

@@ -321,7 +321,20 @@ export function TerminalShell({ children }: { children: ReactNode }) {
   const [output, setOutput] = useState<{ id: number; step: Step } | null>(null);
   const [likeSlot, setLikeSlot] = useState<HTMLSpanElement | null>(null);
   const [interactive, setInteractive] = useState(false);
-  useEffect(() => setInteractive(true), []);
+  useEffect(() => {
+    setInteractive(true);
+    // The first page skipped its reveal on phones. Keep it skipped once later pages can animate.
+    if (matchMedia("(max-width: 639px)").matches) {
+      panelRef.current
+        ?.querySelectorAll<HTMLElement>(
+          "[data-reveal-row], [data-terminal-post] > *, [data-post-body] > *",
+        )
+        .forEach((element) => {
+          element.style.animation = "none";
+        });
+    }
+    delete document.documentElement.dataset.fresh;
+  }, []);
 
   // The committed route, not the location: that changes before the view transition's old snapshot,
   // which would leave the tab highlight with nowhere to morph from.

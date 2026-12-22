@@ -1,4 +1,5 @@
 import { configSchema, postSchema } from "./src/content/schema";
+import { codeBlocksPlugin, rehypeCodeBlocks } from "./src/content/code-blocks";
 import { extractHeadings } from "./src/content/headings";
 import { getReadingTime } from "./src/utils/reading-time";
 import { parse as parseYaml } from "yaml";
@@ -294,6 +295,7 @@ export default defineConfig({
         return `export default ${JSON.stringify({ frontmatter: postSchema.parse(frontmatter), readingTime: getReadingTime(source), headings: extractHeadings(source) })}`;
       },
     },
+    codeBlocksPlugin(),
     mdx({
       remarkPlugins: [
         remarkFrontmatter,
@@ -345,22 +347,7 @@ export default defineConfig({
             },
           },
         ],
-        // Scrollable code regions need distinct names for landmark navigation.
-        () => (tree: any) => {
-          let codeBlock = 0;
-          const visit = (node: any) => {
-            if (node.tagName === "pre") {
-              node.properties ??= {};
-              // Expressive Code measures overflow and owns these attributes before hydration.
-              node.properties.suppressHydrationWarning = true;
-              node.properties.role = "region";
-              node.properties.tabIndex = 0;
-              node.properties.title = `Code block ${++codeBlock}, ${node.properties.dataLanguage ?? node.properties["data-language"] ?? "source"}`;
-            }
-            node.children?.forEach(visit);
-          };
-          visit(tree);
-        },
+        rehypeCodeBlocks,
       ],
     }),
     // MDX emits React runtime calls itself. Keeping .mdx out of the Babel pass

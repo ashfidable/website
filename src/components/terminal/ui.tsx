@@ -8,6 +8,8 @@ import { focusRing, formatDate, latestPosts, latestSnippets, shellDir, shellUser
 export const CHAR_MS = 12;
 const GAP_MS = 70;
 const ROW_GAP_MS = 60;
+/** Long scripts type faster, so nobody waits for a page that has already arrived. */
+const MAX_SCRIPT_MS = 700;
 
 export const stackLabels: Record<string, string> = {
   "programming-languages": "languages",
@@ -43,12 +45,18 @@ export function Script({
   path: string;
   headingLevel?: 1 | 2;
 }) {
+  const lengths = steps.map(({ command, staggerRows }) => ({
+    typing: command.length * CHAR_MS + 60,
+    rows: Math.max(0, (staggerRows ?? 1) - 1) * ROW_GAP_MS + GAP_MS,
+  }));
+  const total = lengths.reduce((sum, { typing, rows }) => sum + typing + rows, 0);
+  const speed = Math.min(1, MAX_SCRIPT_MS / total);
   let clock = 60;
-  const timing = steps.map(({ command, staggerRows }) => {
+  const timing = lengths.map(({ typing, rows }) => {
     const start = clock;
-    const output = start + command.length * CHAR_MS + 60;
-    clock = output + Math.max(0, (staggerRows ?? 1) - 1) * ROW_GAP_MS + GAP_MS;
-    return { start, output };
+    const output = start + typing * speed;
+    clock = output + rows * speed;
+    return { start: Math.round(start), output: Math.round(output) };
   });
 
   return (
@@ -68,7 +76,7 @@ export function Script({
                   style={
                     {
                       "--chars": String(step.command.length),
-                      "--char-ms": `${CHAR_MS}ms`,
+                      "--char-ms": `${CHAR_MS * speed}ms`,
                       "--delay": `${timing[index].start}ms`,
                     } as CSSProperties
                   }
@@ -82,7 +90,7 @@ export function Script({
               style={
                 {
                   "--delay": `${timing[index].output}ms`,
-                  "--row-gap": `${ROW_GAP_MS}ms`,
+                  "--row-gap": `${ROW_GAP_MS * speed}ms`,
                 } as CSSProperties
               }
             >
@@ -117,7 +125,7 @@ export function filterEntries(items: Post[], needle: string) {
   );
 }
 
-export function Highlight({ text, query }: { text: string; query: string }) {
+function Highlight({ text, query }: { text: string; query: string }) {
   if (!query) return text;
   const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return text.split(new RegExp(`(${escaped})`, "gi")).map((part, index) =>

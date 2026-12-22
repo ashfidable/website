@@ -12,8 +12,6 @@ const FRICTION = 2.2;
 const GRAB = 9;
 const FASTEST = 5;
 
-export type Snowball = ReturnType<typeof createSnowball>;
-
 /** A ball you can shove or drag. It carves a groove and grows as it rolls. */
 export function createSnowball(snow: Snow) {
   const position = new THREE.Vector3();

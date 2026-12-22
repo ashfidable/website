@@ -10,39 +10,24 @@
 
 @theme inline {
   --color-site-page: var(--color-background-body);
-  --color-site-surface: var(--color-background);
   --color-site-card: var(--color-card-background);
   --color-site-card-hover: var(--color-card-background-hover);
-  --color-site-category: var(--color-category-background);
   --color-site-button: var(--color-button-normal);
-  --color-site-button-active: var(--color-button-active);
-  --color-site-button-hover: var(--color-button-hover);
-  --color-site-spotify-progress: var(--color-spotify-progress);
-  --color-site-spotify-track: var(--color-spotify-progress-background);
   --color-site-input: var(--color-input-background);
-  --color-site-blockquote: var(--color-blockquote-background);
   --color-site-foreground: var(--color-body-text);
   --color-site-muted: var(--color-body-text-low-contrast);
-  --color-site-active-foreground: var(--color-button-text-active);
   --color-site-heading: var(--color-heading-text);
   --color-site-heading-hover: var(--color-heading-text-hover);
   --color-site-datetime: var(--color-card-date-text);
-  --color-site-icon: var(--color-icon);
   --color-site-icon-hover: var(--color-icon-hover);
-  --color-site-category-foreground: var(--color-category-text);
-  --color-site-blockquote-foreground: var(--color-blockquote-text);
   --color-site-border: var(--color-border-highlight);
-  --color-site-category-border: var(--color-category-highlight);
   --color-site-border-hover: var(--color-border-highlight-hover);
   --color-site-blockquote-border: var(--color-blockquote-indicator);
   --color-site-link: var(--color-link);
   --color-site-link-hover: var(--color-link-hover);
   --color-site-ring: var(--color-input-ring-focus);
-  --font-site-body: var(--font-body);
-  --font-site-heading: var(--font-heading);
   --radius-md: var(--rounded-radius);
   --ease-springy: var(--ease);
-  --animate-wave: wave-animation 2.5s linear infinite;
 }
 
 @layer base {

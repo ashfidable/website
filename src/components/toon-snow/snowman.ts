@@ -20,8 +20,6 @@ const SHOTS = 6;
 
 export const SHOT_RADIUS = 0.09;
 
-export type Snowman = ReturnType<typeof createSnowman>;
-
 /**
  * A snowman that lobs snowballs at the walker. All it knows about snow is
  * `snow.press`: every snowball that misses lands as a crater.

@@ -1,9 +1,9 @@
-import * as Dialog from "@radix-ui/react-dialog";
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { OptimizedImage } from "$content/post-images";
 import { useSettings } from "@/providers/settings-provider";
 import { playAudio } from "@/utils/play-audio";
 import { Icon } from "./icon";
+import { Modal } from "./modal";
 import { NoScript } from "./no-script";
 import { focusRing } from "./terminal/data";
 import { linkClass } from "./terminal/ui";
@@ -61,7 +61,6 @@ export function ImageGallery({ images, altPrefix, pageSize, spoiler = false }: I
   const settings = useSettings();
   const [viewerStart, setViewerStart] = useState<number | null>(null);
   const [visibleCount, setVisibleCount] = useState(pageSize ?? images.length);
-  const opener = useRef<HTMLButtonElement | null>(null);
   const visibleImages = images.slice(0, visibleCount);
   const remainingCount = images.length - visibleImages.length;
   const nextCount = Math.min(pageSize ?? remainingCount, remainingCount);
@@ -110,7 +109,8 @@ export function ImageGallery({ images, altPrefix, pageSize, spoiler = false }: I
                 type="button"
                 className={`group relative aspect-video overflow-hidden rounded bg-site-page [content-visibility:auto] ${focusRing}`}
                 onClick={(event) => {
-                  opener.current = event.currentTarget;
+                  // Safari doesn't focus a clicked button, and closing returns focus here.
+                  event.currentTarget.focus();
                   setViewerStart(index);
                 }}
                 title={`Open ${alt}`}
@@ -178,7 +178,6 @@ export function ImageGallery({ images, altPrefix, pageSize, spoiler = false }: I
           images={images}
           altPrefix={altPrefix}
           startIndex={viewerStart}
-          opener={opener}
           onClose={() => setViewerStart(null)}
         />
       )}
@@ -191,13 +190,11 @@ function ImageViewer({
   images,
   altPrefix,
   startIndex,
-  opener,
   onClose,
 }: {
   images: OptimizedImage[];
   altPrefix: string;
   startIndex: number;
-  opener: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 }) {
   const [index, setIndex] = useState(startIndex);
@@ -253,111 +250,106 @@ function ImageViewer({
   }
 
   return (
-    <Dialog.Root open onOpenChange={onClose}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm" />
-        <Dialog.Content
-          className="fixed left-1/2 top-1/2 z-[70] flex h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-md border border-white/10 bg-neutral-950 text-white shadow-2xl outline-none sm:h-[min(92dvh,56rem)] sm:w-[min(94vw,90rem)]"
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            opener.current?.focus();
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowLeft") showImage(-1);
-            else if (event.key === "ArrowRight") showImage(1);
-            else if (event.key === "+" || event.key === "=") changeZoom(0.25);
-            else if (event.key === "-") changeZoom(-0.25);
-            else if (event.key === "0") resetView();
-            else return;
-            event.preventDefault();
-          }}
+    <Modal
+      onClose={onClose}
+      aria-label={`${altPrefix} ${index + 1}`}
+      aria-describedby="image-viewer-help"
+      className="fixed left-1/2 top-1/2 flex h-[calc(100dvh-1rem)] max-h-none w-[calc(100vw-1rem)] max-w-none -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-md border border-white/10 bg-neutral-950 text-white shadow-2xl outline-none backdrop:bg-black/75 backdrop:backdrop-blur-sm sm:h-[min(92dvh,56rem)] sm:w-[min(94vw,90rem)]"
+      onKeyDown={(event) => {
+        if (event.key === "ArrowLeft") showImage(-1);
+        else if (event.key === "ArrowRight") showImage(1);
+        else if (event.key === "+" || event.key === "=") changeZoom(0.25);
+        else if (event.key === "-") changeZoom(-0.25);
+        else if (event.key === "0") resetView();
+        else return;
+        event.preventDefault();
+      }}
+    >
+      <p id="image-viewer-help" className="sr-only">
+        Use the arrow keys to move between images. Use plus and minus to zoom.
+      </p>
+
+      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-white/10 px-2 sm:px-3">
+        <div className="min-w-20 font-mono text-xs tabular-nums text-white/60" aria-live="polite">
+          {index + 1} / {images.length}
+        </div>
+        <div role="group" className="flex items-center gap-1" aria-label="Zoom controls">
+          <button
+            type="button"
+            className={viewerButtonClass}
+            onClick={() => changeZoom(-0.25)}
+            disabled={zoom === 1}
+            aria-label="Zoom out"
+          >
+            <Icon name="mdi:magnify-minus-outline" className="text-xl" />
+          </button>
+          <button
+            type="button"
+            className="min-w-14 rounded-md px-2 py-2 font-mono text-xs tabular-nums text-white/65 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/80"
+            onClick={resetView}
+            aria-label={`${Math.round(zoom * 100)}%: reset zoom`}
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            className={viewerButtonClass}
+            onClick={() => changeZoom(0.25)}
+            disabled={zoom === 3}
+            aria-label="Zoom in"
+          >
+            <Icon name="mdi:magnify-plus-outline" className="text-xl" />
+          </button>
+        </div>
+        <button
+          type="button"
+          className={viewerButtonClass}
+          onClick={onClose}
+          aria-label="Close image gallery"
         >
-          <Dialog.Title className="sr-only">{`${altPrefix} ${index + 1}`}</Dialog.Title>
-          <Dialog.Description className="sr-only">
-            Use the arrow keys to move between images. Use plus and minus to zoom.
-          </Dialog.Description>
+          <Icon name="mdi:close" className="text-xl" />
+        </button>
+      </header>
 
-          <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-white/10 px-2 sm:px-3">
-            <div
-              className="min-w-20 font-mono text-xs tabular-nums text-white/60"
-              aria-live="polite"
-            >
-              {index + 1} / {images.length}
-            </div>
-            <div role="group" className="flex items-center gap-1" aria-label="Zoom controls">
-              <button
-                type="button"
-                className={viewerButtonClass}
-                onClick={() => changeZoom(-0.25)}
-                disabled={zoom === 1}
-                aria-label="Zoom out"
-              >
-                <Icon name="mdi:magnify-minus-outline" className="text-xl" />
-              </button>
-              <button
-                type="button"
-                className="min-w-14 rounded-md px-2 py-2 font-mono text-xs tabular-nums text-white/65 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/80"
-                onClick={resetView}
-                aria-label={`${Math.round(zoom * 100)}%: reset zoom`}
-              >
-                {Math.round(zoom * 100)}%
-              </button>
-              <button
-                type="button"
-                className={viewerButtonClass}
-                onClick={() => changeZoom(0.25)}
-                disabled={zoom === 3}
-                aria-label="Zoom in"
-              >
-                <Icon name="mdi:magnify-plus-outline" className="text-xl" />
-              </button>
-            </div>
-            <Dialog.Close className={viewerButtonClass} aria-label="Close image gallery">
-              <Icon name="mdi:close" className="text-xl" />
-            </Dialog.Close>
-          </header>
+      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-neutral-950">
+        <button
+          type="button"
+          className={`${viewerButtonClass} absolute left-2 z-10 bg-black/40 backdrop-blur-sm sm:left-3`}
+          onClick={() => showImage(-1)}
+          aria-label="Previous image"
+        >
+          <Icon name="mdi:chevron-left" className="text-2xl" />
+        </button>
 
-          <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-neutral-950">
-            <button
-              type="button"
-              className={`${viewerButtonClass} absolute left-2 z-10 bg-black/40 backdrop-blur-sm sm:left-3`}
-              onClick={() => showImage(-1)}
-              aria-label="Previous image"
-            >
-              <Icon name="mdi:chevron-left" className="text-2xl" />
-            </button>
+        <ResponsiveImage
+          key={image.img.src}
+          image={image}
+          alt={`${altPrefix} ${index + 1}`}
+          sizes="100vw"
+          draggable={false}
+          className={`max-h-[calc(100dvh-5.5rem)] max-w-full touch-none select-none object-contain ${dragging ? "cursor-grabbing" : `transition-transform duration-150 ${zoom > 1 ? "cursor-grab" : "cursor-zoom-in"}`}`}
+          style={{
+            transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${zoom})`,
+          }}
+          onClick={() => {
+            if (zoom === 1) changeZoom(0.5);
+          }}
+          onDoubleClick={resetView}
+          onPointerDown={startDrag}
+          onPointerMove={dragImage}
+          onPointerUp={stopDrag}
+          onPointerCancel={stopDrag}
+        />
 
-            <ResponsiveImage
-              key={image.img.src}
-              image={image}
-              alt={`${altPrefix} ${index + 1}`}
-              sizes="100vw"
-              draggable={false}
-              className={`max-h-[calc(100dvh-5.5rem)] max-w-full touch-none select-none object-contain ${dragging ? "cursor-grabbing" : `transition-transform duration-150 ${zoom > 1 ? "cursor-grab" : "cursor-zoom-in"}`}`}
-              style={{
-                transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${zoom})`,
-              }}
-              onClick={() => {
-                if (zoom === 1) changeZoom(0.5);
-              }}
-              onDoubleClick={resetView}
-              onPointerDown={startDrag}
-              onPointerMove={dragImage}
-              onPointerUp={stopDrag}
-              onPointerCancel={stopDrag}
-            />
-
-            <button
-              type="button"
-              className={`${viewerButtonClass} absolute right-2 z-10 bg-black/40 backdrop-blur-sm sm:right-3`}
-              onClick={() => showImage(1)}
-              aria-label="Next image"
-            >
-              <Icon name="mdi:chevron-right" className="text-2xl" />
-            </button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        <button
+          type="button"
+          className={`${viewerButtonClass} absolute right-2 z-10 bg-black/40 backdrop-blur-sm sm:right-3`}
+          onClick={() => showImage(1)}
+          aria-label="Next image"
+        >
+          <Icon name="mdi:chevron-right" className="text-2xl" />
+        </button>
+      </div>
+    </Modal>
   );
 }

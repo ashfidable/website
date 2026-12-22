@@ -337,7 +337,7 @@ export function Desktop() {
       <p role="status" className="sr-only">
         {news}
       </p>
-      <Search open={searching} onOpenChange={setSearching} onNavigate={go} />
+      {searching && <Search onClose={() => setSearching(false)} onNavigate={go} />}
     </div>
   );
 }

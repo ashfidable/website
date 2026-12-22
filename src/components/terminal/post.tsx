@@ -7,7 +7,6 @@ import { LinkPreviews } from "../link-preview";
 import { mdxComponents } from "../mdx";
 import { LikeCelebration } from "@/features/post-likes/like-celebration";
 import { usePostLikes } from "@/features/post-likes/use-post-likes";
-import { QueryProvider } from "@/providers/query-provider";
 import { focusRing, formatDate, latestPosts, latestSnippets } from "./data";
 import { MoreLink, PostRows, Script, minutes } from "./ui";
 
@@ -61,7 +60,6 @@ export function LikeButton({
       type="button"
       onClick={sendLike}
       disabled={pending || limited || done}
-      aria-label={`${likes.total} likes. ${likes.taps} of 5 hearts given. ${limited ? "Try again in one minute" : error ? "Could not save. Try again" : done ? (saving ? "Saving likes" : "All five likes sent. Thank you") : `Like this post, ${remaining} remaining`}`}
       className={`group relative min-h-10 items-center rounded py-1 transition-colors disabled:cursor-default ${
         compact
           ? "-my-1 inline-flex gap-1 px-1"
@@ -95,6 +93,9 @@ export function LikeButton({
           {hint}
         </span>
       )}
+      <span className="sr-only">
+        {`${likes.total} likes so far, ${likes.taps} of 5 hearts given. ${limited ? "Try again in one minute" : error ? "Could not save. Try again" : done ? (saving ? "Saving likes" : "All five likes sent. Thank you") : `Like this post, ${remaining} remaining`}`}
+      </span>
       {likes.taps > tapsOnMount && (
         <span key={`pop-${likes.taps}`} aria-hidden="true" className="pointer-events-none">
           <span className="like-pop absolute bottom-full left-1/2 font-bold text-red-500">
@@ -170,11 +171,7 @@ export function Contents({ headings }: { headings: Post["headings"] }) {
 
 /** A blog post or snippet as `cat post.mdx`: frontmatter header, contents, then the article. */
 export function TerminalPost({ post }: { post: Post }) {
-  return (
-    <QueryProvider>
-      <PostContent key={post.id} post={post} />
-    </QueryProvider>
-  );
+  return <PostContent key={post.id} post={post} />;
 }
 
 function PostContent({ post }: { post: Post }) {
