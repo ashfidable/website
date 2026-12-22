@@ -245,7 +245,6 @@ export function createWaterScene(host: HTMLDivElement) {
   controls.update();
 
   let paused = reduceMotion;
-  let visible = true;
   let previous = performance.now();
   let pending = 0;
 
@@ -297,10 +296,6 @@ export function createWaterScene(host: HTMLDivElement) {
     render();
   });
   resize.observe(host);
-  const observer = new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-  });
-  observer.observe(host);
   controls.addEventListener("change", render);
 
   // A capture listener runs ahead of OrbitControls, so grabbing the crate can
@@ -369,11 +364,12 @@ export function createWaterScene(host: HTMLDivElement) {
   canvas.addEventListener("pointerup", onUp);
   canvas.addEventListener("pointercancel", onUp);
 
-  renderer.setAnimationLoop((now) => {
+  // Offscreen previews draw nothing. The browser already stops frames in hidden tabs.
+  const animate = (now: number) => {
     const dt = Math.min((now - previous) / 1000, 0.05);
     previous = now;
     controls.update();
-    if (!visible || document.hidden || paused) return;
+    if (paused) return;
     pending += dt;
     while (pending >= physics.STEP) {
       physics.step();
@@ -381,7 +377,11 @@ export function createWaterScene(host: HTMLDivElement) {
     }
     stepDrops(dt);
     render();
+  };
+  const observer = new IntersectionObserver(([entry]) => {
+    renderer.setAnimationLoop(entry.isIntersecting ? animate : null);
   });
+  observer.observe(host);
 
   return {
     setWaves(value: number) {
@@ -423,6 +423,8 @@ export function createWaterScene(host: HTMLDivElement) {
       });
       tones.dispose();
       renderer.dispose();
+      // Free the GPU memory now rather than whenever the canvas is collected.
+      renderer.forceContextLoss();
       canvas.remove();
     },
   };

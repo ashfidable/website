@@ -6,7 +6,6 @@ export const tabs = [
   { id: "config", label: "config", path: "~/config", href: "/config" },
 ] as const;
 export type TabId = (typeof tabs)[number]["id"];
-export type PanelTab = Exclude<TabId, "home">;
 
 export function tabPath(id: TabId) {
   return tabs.find((tab) => tab.id === id)!.href;

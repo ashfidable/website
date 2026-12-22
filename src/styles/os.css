@@ -882,10 +882,7 @@
 }
 
 /* ---- Search ---- */
-.os-search-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
+.os-search::backdrop {
   background: rgb(10 5 30 / 0.35);
   animation: os-fade 140ms ease-out;
 }
@@ -894,9 +891,9 @@
   position: fixed;
   top: 16vh;
   left: 50%;
-  z-index: 41;
   display: flex;
   width: min(38rem, calc(100vw - 1.5rem));
+  max-width: none;
   max-height: min(30rem, 70dvh);
   flex-direction: column;
   overflow: hidden;

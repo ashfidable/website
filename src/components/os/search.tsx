@@ -1,9 +1,9 @@
-import * as Dialog from "@radix-ui/react-dialog";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { postPath, tools } from "$content/index";
 import { themeLabels, themeNames, useSettings } from "@/providers/settings-provider";
 import { Icon } from "../icon";
 import { switchInterface } from "../interface-switch";
+import { Modal } from "../modal";
 import { formatDate, latestPosts, latestSnippets } from "../terminal/data";
 import { filterEntries, minutes } from "../terminal/ui";
 import { AppIcon, apps, GlyphTile, PostIcon } from "./apps";
@@ -12,24 +12,16 @@ type Result = { id: string; label: string; hint: string; icon: ReactNode; run: (
 
 /** The terminal's prompt, for people with a mouse: posts, tools, apps and themes in one box. */
 export function Search({
-  open,
-  onOpenChange,
+  onClose,
   onNavigate,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
   onNavigate: (path: string) => void;
 }) {
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="os-search-overlay" />
-        <Dialog.Content aria-describedby={undefined} className="os-search">
-          <Dialog.Title className="sr-only">Search</Dialog.Title>
-          <SearchBox onDone={() => onOpenChange(false)} onNavigate={onNavigate} />
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Modal onClose={onClose} aria-label="Search" className="os-search">
+      <SearchBox onDone={onClose} onNavigate={onNavigate} />
+    </Modal>
   );
 }
 
@@ -150,7 +142,9 @@ function SearchBox({
           autoCapitalize="off"
           spellCheck={false}
         />
-        <Dialog.Close className="os-search-close">Cancel</Dialog.Close>
+        <button type="button" className="os-search-close" onClick={onDone}>
+          Cancel
+        </button>
       </div>
       <ul ref={list} id={`${id}-list`} role="listbox" aria-label="Results" className="os-results">
         {results.map((result, index) => (

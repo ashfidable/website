@@ -207,6 +207,14 @@
   }
 }
 
+/* A phone's first page has already arrived, so fading it in would only delay reading it.
+   Pages opened from there still reveal. */
+@media screen and (max-width: 639px) {
+  [data-fresh] :is([data-reveal-row], [data-terminal-post] > *, [data-post-body] > *) {
+    animation: none;
+  }
+}
+
 /* Do not disturb, clicked once too often: Tundra creeps up, then rushes the screen. */
 .cat-visit {
   position: fixed;

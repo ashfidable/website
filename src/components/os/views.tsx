@@ -21,7 +21,6 @@ import {
 } from "$content/index";
 import { LikeCelebration } from "@/features/post-likes/like-celebration";
 import { usePostLikes } from "@/features/post-likes/use-post-likes";
-import { QueryProvider } from "@/providers/query-provider";
 import { themeLabels, themeNames, useSettings } from "@/providers/settings-provider";
 import { playAudio } from "@/utils/play-audio";
 import { Icon } from "../icon";
@@ -409,12 +408,7 @@ export const ViewContent = memo(function ViewContent({
   view: View;
   onClearGarden: () => void;
 }) {
-  if (view.post)
-    return (
-      <QueryProvider>
-        <Reader post={view.post} />
-      </QueryProvider>
-    );
+  if (view.post) return <Reader post={view.post} />;
   switch (view.app) {
     case "about":
       return <AboutView />;

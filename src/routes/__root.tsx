@@ -14,7 +14,8 @@ import { SettingsProvider, useSettings } from "@/providers/settings-provider";
 import { playAudio } from "@/utils/play-audio";
 import appCss from "../styles/globals.css?url";
 
-const settingsScript = `(function(){try{var t=['dark','light','dusk','forest','ember','halloween','ocean','rose','mint','lavender','peach','meadow','sand'];var d={theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light',rounded:true,sound:true,hideSpoilers:true};var s=localStorage.getItem('settings');if(s)d=Object.assign(d,JSON.parse(s));if(t.indexOf(d.theme)<0)d.theme='dark';document.documentElement.dataset.theme=d.theme;document.documentElement.dataset.rounded=String(d.rounded);if(d.interface==='desktop')document.documentElement.dataset.interface='desktop';var c=d.communityTheme;if(c&&typeof c.id==='string'&&typeof c.name==='string'&&typeof c.source==='string'&&(c.mode==='light'||c.mode==='dark')&&c.colors&&${JSON.stringify(paletteKeys)}.every(function(k){return typeof c.colors[k]==='string'&&/^#[0-9a-f]{6}$/i.test(c.colors[k])})){var r=document.documentElement;r.dataset.theme=c.mode;r.style.colorScheme=c.mode;r.style.setProperty('--color-background-image','none');var v=${JSON.stringify(themeVariables)};Object.keys(v).forEach(function(k){r.style.setProperty('--color-'+k,c.colors[v[k]])})}}catch(e){document.documentElement.dataset.theme='dark';document.documentElement.dataset.rounded='true'}})()`;
+// `data-fresh` lasts until the terminal hydrates; see terminal.css.
+const settingsScript = `(function(){document.documentElement.dataset.fresh='';try{var t=['dark','light','dusk','forest','ember','halloween','ocean','rose','mint','lavender','peach','meadow','sand'];var d={theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light',rounded:true,sound:true,hideSpoilers:true};var s=localStorage.getItem('settings');if(s)d=Object.assign(d,JSON.parse(s));if(t.indexOf(d.theme)<0)d.theme='dark';document.documentElement.dataset.theme=d.theme;document.documentElement.dataset.rounded=String(d.rounded);if(d.interface==='desktop')document.documentElement.dataset.interface='desktop';var c=d.communityTheme;if(c&&typeof c.id==='string'&&typeof c.name==='string'&&typeof c.source==='string'&&(c.mode==='light'||c.mode==='dark')&&c.colors&&${JSON.stringify(paletteKeys)}.every(function(k){return typeof c.colors[k]==='string'&&/^#[0-9a-f]{6}$/i.test(c.colors[k])})){var r=document.documentElement;r.dataset.theme=c.mode;r.style.colorScheme=c.mode;r.style.setProperty('--color-background-image','none');var v=${JSON.stringify(themeVariables)};Object.keys(v).forEach(function(k){r.style.setProperty('--color-'+k,c.colors[v[k]])})}}catch(e){document.documentElement.dataset.theme='dark';document.documentElement.dataset.rounded='true'}})()`;
 
 export const Route = createRootRoute({
   head: () => ({
@@ -28,7 +29,6 @@ export const Route = createRootRoute({
       { rel: "apple-touch-icon", sizes: "180x180", href: "/images/apple-touch-icon.png" },
       { rel: "icon", type: "image/png", sizes: "32x32", href: "/images/favicon-32x32.png" },
       { rel: "icon", type: "image/png", sizes: "16x16", href: "/images/favicon-16x16.png" },
-      { rel: "icon", type: "image/x-icon", href: "/favicon.ico" },
       { rel: "manifest", href: "/site.webmanifest" },
       { rel: "sitemap", href: "/sitemap-index.xml" },
     ],

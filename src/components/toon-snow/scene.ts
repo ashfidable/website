@@ -345,7 +345,6 @@ export function createSnowScene(host: HTMLDivElement) {
 
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let paused = reduceMotion;
-  let visible = true;
   let previous = performance.now();
   let pending = 0;
   let time = 0;
@@ -468,10 +467,6 @@ export function createSnowScene(host: HTMLDivElement) {
     render();
   });
   resize.observe(host);
-  const observer = new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-  });
-  observer.observe(host);
   // The loop draws every frame while it runs, so orbiting only needs to while paused.
   const onOrbit = () => {
     if (paused) render();
@@ -608,11 +603,12 @@ export function createSnowScene(host: HTMLDivElement) {
   canvas.addEventListener("keyup", onKey);
   canvas.addEventListener("blur", onBlur);
 
-  renderer.setAnimationLoop((now) => {
+  // Offscreen previews draw nothing. The browser already stops frames in hidden tabs.
+  const animate = (now: number) => {
     const dt = Math.min((now - previous) / 1000, 0.05);
     previous = now;
     controls.update();
-    if (!visible || document.hidden || paused) return;
+    if (paused) return;
     steer();
     pending += dt;
     while (pending >= STEP) {
@@ -621,7 +617,11 @@ export function createSnowScene(host: HTMLDivElement) {
     }
     stepFlecks(dt);
     render();
+  };
+  const observer = new IntersectionObserver(([entry]) => {
+    renderer.setAnimationLoop(entry.isIntersecting ? animate : null);
   });
+  observer.observe(host);
 
   return {
     setDepth(value: number) {
@@ -673,6 +673,8 @@ export function createSnowScene(host: HTMLDivElement) {
       tones.dispose();
       snowMap.dispose();
       renderer.dispose();
+      // Free the GPU memory now rather than whenever the canvas is collected.
+      renderer.forceContextLoss();
       canvas.remove();
     },
   };
