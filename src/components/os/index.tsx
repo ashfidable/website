@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   lazy,
+  memo,
   Suspense,
   useCallback,
   useEffect,
@@ -11,6 +12,7 @@ import {
   useSyncExternalStore,
   type PointerEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import { site, socialLinks } from "$content/index";
 import { useSettings } from "@/providers/settings-provider";
 import { playAudio } from "@/utils/play-audio";
@@ -18,14 +20,13 @@ import { Icon } from "../icon";
 import { InterfaceSwitch, switchInterface } from "../interface-switch";
 import { Sprite } from "../site";
 import { focusRing, latestPosts, latestSnippets } from "../terminal/data";
-import { Presence, PresenceBoundary } from "../terminal/presence";
-import { AppIcon, apps, GlyphTile, PixelTile, viewForPath, ViewIcon, type View } from "./apps";
+import { AppIcon, apps, GlyphTile, LinkTile, viewForPath, ViewIcon, type View } from "./apps";
 import { addPlant, Garden, readPlants, savePlants } from "./garden";
-import { type Box } from "./motion";
+import { moveFrom, reducedMotion, type Box } from "./motion";
 import { PhoneHome, PhoneScreens } from "./phone";
-import type { Plant } from "./garden-scene";
+import type { Plant } from "./garden-layout";
 import { Search } from "./search";
-import { Hello, PostList, ViewContent } from "./views";
+import { Hello, PostList, Status, ViewContent } from "./views";
 import { keepReachable, layoutStyle, Window, type Layout, type Win } from "./window";
 import "../../styles/os.css";
 
@@ -79,6 +80,21 @@ function useOrigin() {
   }, []);
 }
 
+/** The dock's watering can pours when it's used. */
+function tipCan() {
+  if (reducedMotion()) return;
+  document
+    .querySelector("[data-watering-can] .os-tile > svg")
+    ?.animate(
+      [
+        { transform: "none" },
+        { transform: "rotate(-22deg) translateY(-3%)", offset: 0.4 },
+        { transform: "none" },
+      ],
+      { duration: 420, easing: "ease-in-out" },
+    );
+}
+
 let top = 1;
 
 // Shares of the spare room, so each new window leaves the title bars of the last few showing.
@@ -92,7 +108,7 @@ const SPOTS = [
 
 /** Start new windows clear of the widgets when there's space beside them. */
 function placeWindow(view: View, count: number): Box {
-  const left = innerWidth > 1180 ? 356 : 16;
+  const left = innerWidth > 1180 ? 376 : 16;
   const room = { width: innerWidth - left - 16, height: innerHeight - 52 - 96 };
   const width = Math.min(view.size[0], room.width);
   const height = Math.min(view.size[1], room.height - 40);
@@ -123,6 +139,7 @@ export function Desktop() {
   const [snap, setSnap] = useState<Layout>("normal");
   const [searching, setSearching] = useState(false);
   const [planted, setPlanted] = useState<Plant[]>(readPlants);
+  const [news, setNews] = useState("");
 
   // The address bar is the source of truth: the focused window is whatever page this is.
   const go = (path: string, replace = false) => {
@@ -169,17 +186,37 @@ export function Desktop() {
       .sort((a, b) => b.z - a.z)[0];
     go(next?.view.path ?? "/");
   };
+  /** With no window left to take it, keyboard focus goes back to the dock instead of nowhere. */
+  const focusDock = (id: string) => {
+    if (wins.some((win) => win.view.id !== id && !win.minimized)) return;
+    const app = wins.find((win) => win.view.id === id)?.view.app ?? "about";
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>(`.os-dock [data-app-icon="${app}"]`)
+        ?.focus({ preventScroll: true }),
+    );
+  };
   const close = (id: string) => {
     leave(id);
+    focusDock(id);
     setWins((current) => current.filter((win) => win.view.id !== id));
   };
   const minimize = (id: string) => {
     update(id, { minimized: true });
     leave(id);
+    focusDock(id);
   };
+  const front = wins.find((win) => win.view.id === view?.id && !win.minimized);
   const showDesktop = () => {
     setWins((current) => current.map((win) => ({ ...win, minimized: true })));
     go("/");
+  };
+
+  const arrange = (id: string, layout: Layout) => {
+    const element = document.querySelector<HTMLElement>(`[data-os-window="${CSS.escape(id)}"]`);
+    const before = element?.getBoundingClientRect();
+    flushSync(() => update(id, { layout }));
+    if (element && before) void moveFrom(element, before);
   };
 
   const plant = (x: number, y: number) => {
@@ -192,12 +229,20 @@ export function Desktop() {
     setPlanted(next);
     savePlants(next);
     navigator.vibrate?.(8);
+    setNews(`Planted a ${next.find((item) => !planted.includes(item))?.name}.`);
   };
-  const plantAnywhere = () => plant(0.1 + Math.random() * 0.8, 0.76 + Math.random() * 0.12);
-  const clearGarden = () => {
+  // Somewhere on the grass that the dock and the icons leave showing.
+  const plantAnywhere = () => {
+    const [from, to] = phone
+      ? [innerHeight - 160, innerHeight - 104]
+      : [0.76, 0.87].map((share) => share * innerHeight);
+    tipCan();
+    plant(0.06 + Math.random() * 0.88, (from + Math.random() * (to - from)) / innerHeight);
+  };
+  const clearGarden = useCallback(() => {
     setPlanted([]);
     savePlants([]);
-  };
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -232,12 +277,12 @@ export function Desktop() {
 
   return (
     <div data-os={phone ? "phone" : "desktop"} data-playing={playing} className="os">
-      <Garden planted={planted} onPlant={plant} />
+      <Garden planted={planted} covered={phone && !!view && !playing} onPlant={plant} />
       <Suspense fallback={null}>{playing && <CatHideout active />}</Suspense>
       {phone ? (
         <>
           <div inert={!!view} className="contents">
-            <PhoneHome now={now} onSearch={() => setSearching(true)} />
+            <PhoneHome now={now} onSearch={() => setSearching(true)} onPlant={plantAnywhere} />
           </div>
           <PhoneScreens
             view={playing ? null : view}
@@ -254,6 +299,8 @@ export function Desktop() {
             onSearch={() => setSearching(true)}
             onPlant={plantAnywhere}
             onShowDesktop={showDesktop}
+            layout={front?.layout ?? null}
+            onLayout={(layout) => front && arrange(front.view.id, layout)}
           />
           <div className="os-stage">
             <Widgets hint={!planted.length} />
@@ -279,7 +326,7 @@ export function Desktop() {
               <div aria-hidden="true" className="os-snap" style={layoutStyle[snap]} />
             )}
           </div>
-          <Dock wins={wins} onRestore={(win) => go(win.view.path)} />
+          <Dock wins={wins} onRestore={(win) => go(win.view.path)} onPlant={plantAnywhere} />
         </>
       )}
       {playing && (
@@ -287,12 +334,15 @@ export function Desktop() {
           Stop playing
         </button>
       )}
+      <p role="status" className="sr-only">
+        {news}
+      </p>
       <Search open={searching} onOpenChange={setSearching} onNavigate={go} />
     </div>
   );
 }
 
-function Widgets({ hint }: { hint: boolean }) {
+const Widgets = memo(function Widgets({ hint }: { hint: boolean }) {
   const newest = [...latestPosts, ...latestSnippets]
     .sort((a, b) => b.published_time.getTime() - a.published_time.getTime())
     .slice(0, 4);
@@ -304,15 +354,16 @@ function Widgets({ hint }: { hint: boolean }) {
           Welcome to my digital garden. I write tutorials, game reviews, and break down how game
           mechanics work.
         </p>
+        <Status />
       </section>
       <section className="os-widget">
         <h2 className="px-2 pb-1 text-sm font-semibold text-site-muted">Fresh from the garden</h2>
         <PostList posts={newest} compact />
       </section>
-      {hint && <p className="os-hint os-on-garden">Click the grass to plant something.</p>}
+      {hint && <p className="os-hint">Click the grass to plant something.</p>}
     </div>
   );
-}
+});
 
 function MenuBar({
   view,
@@ -320,12 +371,17 @@ function MenuBar({
   onSearch,
   onPlant,
   onShowDesktop,
+  layout,
+  onLayout,
 }: {
   view: View | null;
   now: Date;
   onSearch: () => void;
   onPlant: () => void;
   onShowDesktop: () => void;
+  /** How the front window is laid out, or null when there isn't one. */
+  layout: Layout | null;
+  onLayout: (layout: Layout) => void;
 }) {
   const settings = useSettings();
   const menu = useRef<HTMLDivElement>(null);
@@ -367,16 +423,21 @@ function MenuBar({
         <hr />
         {item("Plant something", onPlant)}
         {item("Show the desktop", onShowDesktop, settings.shortcuts ? "1" : undefined)}
+        {layout && (
+          // The same layouts as dragging a window to an edge, for anyone who'd rather not drag.
+          <div role="group" aria-label={`Arrange ${view?.title}`}>
+            <hr />
+            {item("Fill the screen", () => onLayout("max"))}
+            {item("Left half", () => onLayout("left"))}
+            {item("Right half", () => onLayout("right"))}
+            {layout !== "normal" && item("Restore size", () => onLayout("normal"))}
+          </div>
+        )}
         <hr />
         {item("Back to the terminal", () => void switchInterface("terminal", settings))}
       </div>
       <p className="truncate font-medium max-md:hidden">{view?.title}</p>
       <div className="ml-auto flex min-w-0 items-center gap-1">
-        <p className="mr-2 flex min-w-0 max-w-72 items-center gap-2 text-site-muted max-lg:hidden">
-          <PresenceBoundary>
-            <Presence />
-          </PresenceBoundary>
-        </p>
         <button
           type="button"
           onClick={settings.toggleSound}
@@ -407,32 +468,75 @@ function MenuBar({
 }
 
 const REACH = 130;
+const SWELL = 0.24;
 
-function Dock({ wins, onRestore }: { wins: Win[]; onRestore: (win: Win) => void }) {
-  const settings = useSettings();
+function Dock({
+  wins,
+  onRestore,
+  onPlant,
+}: {
+  wins: Win[];
+  onRestore: (win: Win) => void;
+  onPlant: () => void;
+}) {
   const dock = useRef<HTMLDivElement>(null);
+  const items = useRef<{ element: HTMLElement; center: number; width: number }[]>([]);
+  const frame = useRef(0);
 
-  // Icons swell under the pointer. Sizes go straight to the DOM, so nothing rerenders per move.
-  const magnify = (event: PointerEvent) => {
+  // Icons swell under the pointer. They're measured once on the way in and only ever transformed
+  // after that, so moving across the dock never makes the page work out its layout again.
+  const measure = () => {
+    items.current = [...dock.current!.querySelectorAll<HTMLElement>(".os-dock-item")].map(
+      (element) => ({
+        element,
+        center: element.offsetLeft + element.offsetWidth / 2,
+        width: element.offsetWidth,
+      }),
+    );
+  };
+  const swell = (pointer: number | null) => {
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      const scales = items.current.map(({ center }) => {
+        const distance = pointer === null ? REACH : Math.min(REACH, Math.abs(pointer - center));
+        return Math.cos((distance / REACH) * (Math.PI / 2)) * SWELL;
+      });
+      items.current.forEach(({ element, width }, index) => {
+        // Make room: everything to one side of a swollen icon moves over by half its growth.
+        const shift = scales.reduce(
+          (sum, grown, other) => sum + (Math.sign(index - other) * grown * width) / 2,
+          0,
+        );
+        element.style.translate = `${shift.toFixed(2)}px`;
+        element.style.setProperty("--swell", (1 + scales[index]).toFixed(3));
+      });
+      const grown = items.current.reduce((sum, item, index) => sum + scales[index] * item.width, 0);
+      const width = dock.current?.offsetWidth || 1;
+      dock.current?.style.setProperty("--stretch", (1 + grown / width).toFixed(4));
+    });
+  };
+  const magnify = (event: PointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "mouse") return;
-    for (const item of dock.current!.querySelectorAll<HTMLElement>(".os-dock-item")) {
-      const box = item.getBoundingClientRect();
-      const distance = Math.abs(event.clientX - (box.left + box.width / 2));
-      const pull = Math.max(0, Math.cos((Math.min(distance, REACH) / REACH) * (Math.PI / 2)));
-      item.style.setProperty("--grow", String(1 + pull * 0.4));
-    }
+    if (event.type === "pointerenter" || !items.current.length) measure();
+    swell(event.clientX - dock.current!.offsetLeft);
   };
-  const settle = () => {
-    for (const item of dock.current!.querySelectorAll<HTMLElement>(".os-dock-item"))
-      item.style.removeProperty("--grow");
-  };
+  useEffect(() => {
+    measure();
+    return () => cancelAnimationFrame(frame.current);
+  }, [wins]);
 
   const running = (id: string) => wins.some((win) => win.view.app === id);
   const minimized = wins.filter((win) => win.minimized);
   const item = `os-dock-item ${focusRing}`;
   return (
     <nav aria-label="Dock" className="os-dock-row">
-      <div ref={dock} onPointerMove={magnify} onPointerLeave={settle} className="os-dock">
+      <div
+        ref={dock}
+        onPointerEnter={magnify}
+        onPointerMove={magnify}
+        onPointerLeave={() => swell(null)}
+        className="os-dock"
+      >
         {apps.map((app) => (
           <Link
             key={app.id}
@@ -449,13 +553,13 @@ function Dock({ wins, onRestore }: { wins: Win[]; onRestore: (win: Win) => void 
         ))}
         <button
           type="button"
-          data-app-icon="terminal"
-          data-label="Terminal"
-          aria-label="Terminal"
-          onClick={() => void switchInterface("terminal", settings)}
+          data-watering-can
+          data-label="Plant something"
+          aria-label="Plant something"
+          onClick={onPlant}
           className={item}
         >
-          <GlyphTile name="terminal" color="#1d1830" />
+          <GlyphTile name="water" />
         </button>
         <span aria-hidden="true" className="os-dock-line" />
         {minimized.map((win) => (
@@ -479,9 +583,7 @@ function Dock({ wins, onRestore }: { wins: Win[]; onRestore: (win: Win) => void 
             aria-label={link.name}
             className={item}
           >
-            <PixelTile color={link.name === "RSS" ? "#f0963c" : "#2b2440"}>
-              <Icon name={link.icon} />
-            </PixelTile>
+            <LinkTile link={link} />
           </a>
         ))}
         <a
@@ -492,7 +594,7 @@ function Dock({ wins, onRestore }: { wins: Win[]; onRestore: (win: Win) => void 
           aria-label="Buy me a coffee"
           className={item}
         >
-          <GlyphTile name="coffee" color="#f7c9a9" />
+          <GlyphTile name="coffee" />
         </a>
       </div>
     </nav>

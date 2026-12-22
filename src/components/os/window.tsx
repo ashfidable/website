@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -8,7 +9,7 @@ import {
 } from "react";
 import { focusRing } from "../terminal/data";
 import { ViewIcon, type View } from "./apps";
-import { boxOf, closeInto, moveFrom, openFrom, type Box } from "./motion";
+import { boxOf, closeInto, moveFrom, openFrom, perFrame, settle, type Box } from "./motion";
 import { TitleSlot } from "./views";
 
 export type Layout = "normal" | "max" | "left" | "right";
@@ -95,15 +96,22 @@ export function Window({
     frame.current!.focus({ preventScroll: true });
   }, []);
 
+  // Whichever window comes to the front has the keyboard too, unless something in it already does.
+  useEffect(() => {
+    const element = frame.current!;
+    if (focused && !minimized && !element.contains(document.activeElement))
+      element.focus({ preventScroll: true });
+  }, [focused]);
+
   // Minimized windows stay mounted, so a half-read post is where you left it.
   useLayoutEffect(() => {
     const element = frame.current!;
     if (minimized) {
       void closeInto(element, boxOf(dockTile)).then((done) => {
-        if (done) element.style.display = "none";
+        if (done) element.dataset.stowed = "";
       });
     } else if (minimizedBefore.current) {
-      element.style.display = "";
+      delete element.dataset.stowed;
       void openFrom(element, from.current ?? origin());
       element.focus({ preventScroll: true });
     }
@@ -138,12 +146,14 @@ export function Window({
     let snap: Layout = "normal";
     bar.setPointerCapture(event.pointerId);
 
-    const move = (next: globalThis.PointerEvent) => {
+    // Moves are transforms until the window is let go, so dragging never lays the page out again.
+    const move = perFrame((next: globalThis.PointerEvent) => {
       const x = next.clientX - start.x;
       const y = next.clientY - start.y;
       if (!moving) {
         if (Math.hypot(x, y) < DRAG_THRESHOLD) return;
         moving = true;
+        settle(element);
         element.dataset.dragging = "";
         if (layout !== "normal") {
           // Pull a filled window loose without it slipping out from under the pointer.
@@ -154,20 +164,29 @@ export function Window({
         }
       }
       current = { ...origin, left: origin.left + x, top: Math.max(MENU_BAR, origin.top + y) };
-      element.style.left = `${current.left}px`;
-      element.style.top = `${current.top}px`;
+      element.style.transform = `translate(${current.left - origin.left}px, ${current.top - origin.top}px)`;
       const at = layoutAt(next.clientX, next.clientY);
       if (at !== snap) onSnapPreview((snap = at));
-    };
+    });
     const end = () => {
+      move.flush();
       bar.removeEventListener("pointermove", move);
       bar.removeEventListener("pointerup", end);
       bar.removeEventListener("pointercancel", end);
       delete element.dataset.dragging;
       onSnapPreview("normal");
       if (!moving) return;
-      if (snap === "normal") onLayout("normal", keepReachable(current));
-      else setLayout(snap, keepReachable(origin));
+      if (snap === "normal") {
+        const dropped = keepReachable(current);
+        element.style.transform = "";
+        element.style.left = `${dropped.left}px`;
+        element.style.top = `${dropped.top}px`;
+        onLayout("normal", dropped);
+      } else {
+        from.current = element.getBoundingClientRect();
+        element.style.transform = "";
+        onLayout(snap, keepReachable(origin));
+      }
     };
     bar.addEventListener("pointermove", move);
     bar.addEventListener("pointerup", end);
@@ -182,8 +201,9 @@ export function Window({
     const live = element.getBoundingClientRect();
     let current: Box = { left: live.left, top: live.top, width: live.width, height: live.height };
     const first = current;
+    settle(element);
     handle.setPointerCapture(event.pointerId);
-    const move = (next: globalThis.PointerEvent) => {
+    const move = perFrame((next: globalThis.PointerEvent) => {
       const x = next.clientX - start.x;
       const y = next.clientY - start.y;
       const width = edges.includes("e")
@@ -206,8 +226,9 @@ export function Window({
       if (edges.includes("n")) current.top = first.top + first.height - current.height;
       for (const key of ["left", "top", "width", "height"] as const)
         element.style[key] = `${current[key]}px`;
-    };
+    });
     const end = () => {
+      move.flush();
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", end);
       handle.removeEventListener("pointercancel", end);
@@ -224,15 +245,16 @@ export function Window({
       ref={frame}
       tabIndex={-1}
       aria-label={view.title}
-      data-os-window
+      data-os-window={view.id}
       data-focused={focused}
-      inert={minimized}
+      aria-hidden={minimized || undefined}
       onPointerDownCapture={() => !focused && onFocus()}
       className="os-window"
       style={{ zIndex: win.z, ...(layout === "normal" ? box : layoutStyle[layout]) }}
     >
       <header
         className="os-titlebar"
+        inert={minimized}
         onPointerDown={drag}
         onDoubleClick={(event) => {
           if (!(event.target as Element).closest("button, a"))
@@ -277,7 +299,7 @@ export function Window({
       <div
         data-os-scroll
         data-scroll-restoration-id={`os-${view.id}`}
-        tabIndex={0}
+        tabIndex={minimized ? -1 : 0}
         role="region"
         aria-label={`${view.title} content`}
         className="os-scroll"

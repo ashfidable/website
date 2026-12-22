@@ -102,7 +102,7 @@ function SearchBox({
             id: "terminal",
             label: "Terminal",
             hint: "Leave the desktop",
-            icon: <GlyphTile name="terminal" color="#1d1830" className="os-icon-sm" />,
+            icon: <GlyphTile name="terminal" className="os-icon-sm" />,
             run: () => void switchInterface("terminal", settings),
           },
         ]
