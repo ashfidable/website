@@ -1,8 +1,9 @@
+import type { Season } from "@/lib/seasons";
 import type { PlantName } from "./plants";
 import type { Rgb } from "./surface";
 
 export type Plant = { name: PlantName; x: number; y: number; born: number };
-export type Palette = { base: Rgb; accent: Rgb; dark: boolean; spooky: boolean };
+export type Palette = { base: Rgb; accent: Rgb; dark: boolean; season?: Season };
 
 /** Where things stand, for any screen. Pure, so planting can ask what's under the pointer. */
 export function layout(width: number, height: number) {

@@ -27,6 +27,8 @@ To try the likes animation, open a post and tap its heart button. Five likes tri
 
 Start with [site.config.json](site.config.json) for your name, links, tools, and skills. Posts and snippets live in [src/content/posts](src/content/posts). Copy an existing MDX file to get started; its filename becomes the URL.
 
+The site dresses up for Halloween and Christmas. Set when under `seasons` in the same file: dates are `MM-DD`, both ends count, they repeat every year, and a range can run past New Year. Visitors can turn the decorations off in the config page.
+
 Swap out my images and branding, and change whatever you like. If you're deploying your own copy, update [wrangler.jsonc](wrangler.jsonc) with your Cloudflare settings too. `vp run build` creates the production build.
 
 ## Automatic production builds

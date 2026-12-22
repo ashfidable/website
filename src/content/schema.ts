@@ -24,9 +24,16 @@ const skillSchema = z.object({
   title: z.string(),
   entries: z.array(z.object({ name: z.string(), icon: z.string() })),
 });
+// Every year, so there's no year in it. A leap year accepts 02-29.
+const daySchema = z.string().refine((day) => {
+  const date = new Date(`2024-${day}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(5, 10) === day;
+}, "Use a real date as MM-DD, like 12-25");
+const seasonSchema = z.object({ start: daySchema, end: daySchema });
 export const configSchema = z.object({
   site: siteSchema,
   terminal: terminalSchema,
+  seasons: z.object({ halloween: seasonSchema, christmas: seasonSchema }),
   socialLinks: z.array(iconLinkSchema),
   categories: z.array(categorySchema),
   tools: z.array(toolSchema),

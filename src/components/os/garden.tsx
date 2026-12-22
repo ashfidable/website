@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent } from "react";
 import { inPond, layout, type Palette, type Plant } from "./garden-layout";
 import type { GardenUpdate } from "./garden-loop";
+import type { Season } from "@/lib/seasons";
 import { plants, type PlantName } from "./plants";
 
 const PLANTS_KEY = "garden-plants";
 const MAX_PLANTS = 80;
 const flowers: PlantName[] = ["tulip", "daisy", "sunflower", "bluebell", "mushroom"];
+const winter: PlantName[] = ["snowman", "present", "candy cane", "little fir"];
 
 export function readPlants(): Plant[] {
   try {
@@ -37,14 +39,19 @@ function grid() {
 }
 
 /** A random plant at a point given as shares of the screen. Nearest last, so it draws in front. */
-export function addPlant(current: Plant[], x: number, y: number, spooky: boolean) {
+export function addPlant(current: Plant[], x: number, y: number, season?: Season) {
   const { width, height } = grid();
   const wet = inPond(layout(width, height), x * width, y * height);
-  const name = wet
-    ? "lily"
-    : spooky && Math.random() < 0.6
-      ? "pumpkin"
-      : flowers[Math.floor(Math.random() * flowers.length)];
+  const pick = (names: PlantName[]) => names[Math.floor(Math.random() * names.length)];
+  // The pond freezes over at Christmas, so things stand on it too.
+  const name =
+    season === "christmas"
+      ? pick(winter)
+      : wet
+        ? "lily"
+        : season === "halloween" && Math.random() < 0.6
+          ? "pumpkin"
+          : pick(flowers);
   return [...current, { name, x, y, born: Date.now() } satisfies Plant]
     .slice(-MAX_PLANTS)
     .sort((a, b) => a.y - b.y);
@@ -64,7 +71,7 @@ function readPalette(): Palette {
     base: rgb("--color-theme-primary"),
     accent: rgb("--color-theme-secondary"),
     dark: styles.colorScheme.includes("dark"),
-    spooky: root.dataset.theme === "halloween",
+    season: root.dataset.season as Season | undefined,
   };
 }
 
@@ -120,7 +127,9 @@ export function Garden({
     build();
     // Themes land on the root element, so follow it instead of racing the provider's effect.
     const observer = new MutationObserver(build);
-    observer.observe(document.documentElement, { attributeFilter: ["data-theme", "style"] });
+    observer.observe(document.documentElement, {
+      attributeFilter: ["data-theme", "data-season", "style"],
+    });
     let frame = 0;
     const onResize = () => {
       cancelAnimationFrame(frame);
