@@ -67,6 +67,15 @@ function skyColors({ base, accent, dark }: Palette): Rgb[] {
   return [0, 0.14, 0.29, 0.44, 0.6, 0.75, 0.88, 1].map((step) => mix(top, low, step));
 }
 
+/** Tufts of grass, far to near: `l`it tips, the `m`iddle of a blade, and `d`ark roots. */
+const tufts = [
+  ["l.l", ".m."],
+  ["l..", "m.l", ".dm"],
+  ["..l", "l.m", "md."],
+  ["..l..", "l.m.l", "m.m.m", ".ddd."],
+  [".l...", ".m..l", "l.m.m", "mdmdm", ".ddd."],
+];
+
 /** A rolling silhouette from a few sines, so each layer has its own hills. */
 function ridge(seed: number, height: number, roll: number) {
   const next = random(seed);
@@ -314,22 +323,38 @@ export function createScene(width: number, height: number, palette: Palette) {
   const lift = (color: Rgb, amount: number) =>
     mix(color, snowy ? snow.bright : dark ? accent : [255, 255, 190], amount * (snowy ? 2 : 1));
   const deep: Rgb = snowy ? mix(snow.shade, base, dark ? 0.3 : 0) : dark ? base : [40, 128, 92];
+  // Sunnier grass, kept green whatever the theme's colour is.
+  const meadow: Rgb = dark ? [96, 172, 112] : [255, 255, 190];
   const steps = 5;
   for (let x = 0; x < width; x++) {
     const start = Math.round(groundTop(x));
+    // Every column of grass ends at its own height, so patches meet in blades instead of a line.
+    const blade = snowy ? 0 : noise(x, 200);
     for (let y = start; y < height; y++) {
+      const depth = (y - start) / (height - start);
+      const row = y + blade * (2 + depth * 2.5);
       // Bands follow the lie of the land rather than the screen.
-      const slope = (noise(x / 46, y / 15) - 0.5) * 1.5;
-      const level = clamp(((y - start) / (height - start)) * steps + slope, 0, steps);
-      const sheen = 1 - Math.hypot((x - sun.x) / (width * 0.34), (y - start - 4) / 34);
-      let color = mix(ground, deep, level * (snowy ? 0.13 : dark ? 0.075 : 0.1));
+      const slope = (noise(x / 46, row / 15) - 0.5) * 1.5;
+      const level = ((row - start) / (height - start)) * steps + slope;
+      const shade = snowy ? 0.13 : dark ? 0.075 : 0.1;
+      let color: Rgb;
       if (snowy) {
+        color = mix(ground, deep, clamp(level, 0, steps) * shade);
         // Wind-blown drifts: long ridges, bright on top and shaded underneath.
         const drift = noise(x / 34 + y / 60, y / 5.5) - noise(x / 34 + (y + 2) / 60, (y + 2) / 5.5);
-        color = mix(color, drift > 0 ? snow.bright : deep, smooth(Math.abs(drift) * 2.4) * 0.34);
+        if (Math.abs(drift) > 0.13)
+          color = mix(color, drift > 0 ? snow.bright : deep, Math.abs(drift) > 0.24 ? 0.26 : 0.14);
+      } else {
+        const patch = noise(x / 15, row / (4 + depth * 4) + 300);
+        color = mix(ground, deep, clamp(Math.floor(level + 0.5), 0, steps) * shade);
+        if (patch > 0.6) color = mix(color, meadow, patch > 0.74 ? 0.17 : 0.09);
+        else if (patch < 0.38) color = mix(color, deep, patch < 0.25 ? 0.2 : 0.11);
       }
+      const sheen = 1 - Math.hypot((x - sun.x) / (width * 0.34), (y - start - 4) / 34);
       color = mix(color, disk, smooth(sheen) * 0.12);
-      surface.set(x, y, lift(color, smooth(1 - (y - start) / 6) * 0.2));
+      // The brow catches the light.
+      const rim = snowy ? smooth(1 - (y - start) / 6) * 0.2 : y - start < 1 + blade * 4 ? 0.14 : 0;
+      surface.set(x, y, lift(color, rim));
     }
   }
 
@@ -377,7 +402,8 @@ export function createScene(width: number, height: number, palette: Palette) {
         if (snowy) {
           // Frozen over.
           const ice = mix(color, dark ? [150, 196, 238] : [222, 242, 252], dark ? 0.4 : 0.72);
-          const sheen = smooth((noise(x / 13, y / 3 + 20) - 0.45) * 3) * 0.16;
+          const glint = noise(x / 13, y / 3 + 20);
+          const sheen = glint > 0.66 ? 0.14 : glint > 0.54 ? 0.07 : 0;
           surface.set(x, y, mix(ice, WHITE, reach > 0.9 ? 0.28 : sheen));
           continue;
         }
@@ -579,14 +605,16 @@ export function createScene(width: number, height: number, palette: Palette) {
   const blooms = spooky
     ? [hex("#f0963c"), hex("#c96f22"), hex("#d9c7ff")]
     : [mix(accent, WHITE, 0.35), hex("#fff8ec"), hex("#ffd166"), hex("#f7a8b8")];
-  for (let y = horizon + 6; !snowy && y < height - 2; y += 2)
+  const scatter = random(61);
+  for (let row = horizon + 6; !snowy && row < height - 2; row += 2)
     for (let x = 1; x < width; x += 3) {
-      const at = x + Math.floor(next() * 3);
+      const at = x + Math.floor(scatter() * 3);
+      const y = row + Math.floor(scatter() * 4);
       const drift = noise(at / 24, y / 9 + 40);
-      if (drift < 0.74 || next() > (drift - 0.62) * 2.2 || blocked(at, y, 3)) continue;
+      if (drift < 0.71 || scatter() > (drift - 0.58) * 2.6 || blocked(at, y, 3)) continue;
       // Too far away to be more than a dot, or too close to another to keep its shape.
       if (y < horizon + (height - horizon) * 0.3) continue;
-      if (!free(at, y, 5)) continue;
+      if (!free(at, y, 4.4)) continue;
       taken.push({ x: at, y });
       const color =
         blooms[Math.floor(noise(at / 46, y / 22 + 90) * 1.5 * blooms.length) % blooms.length];
@@ -633,19 +661,22 @@ export function createScene(width: number, height: number, palette: Palette) {
     );
   }
 
-  // Grass tufts, longer towards the front.
-  for (let index = 0; !snowy && index < (width * (height - horizon)) / 42; index++) {
-    const x = Math.floor(next() * width);
-    const y = Math.floor(groundTop(x) + 4 + next() * (height - horizon));
-    if (blocked(x, y, 0) || y >= height) continue;
-    if (index % 3 || !free(x, y, 7)) continue;
+  // Grass tufts: thick in some places and thin in others, and longer towards the front.
+  const sprout = random(77);
+  for (let index = 0; !snowy && index < (width * (height - horizon)) / 10; index++) {
+    const x = Math.floor(sprout() * width);
+    const y = Math.floor(groundTop(x) + 5 + sprout() * (height - horizon));
+    const depth = (y - horizon) / (height - horizon);
+    if (y >= height || sprout() > noise(x / 24, y / 11 + 500) * 1.9 - 0.3) continue;
+    if (blocked(x, y, 2) || !free(x, y, 4.5 + depth * 2.5)) continue;
     taken.push({ x, y });
-    const tall = 1 + Math.floor(((y - horizon) / (height - horizon)) * 2.4 + next());
-    const color =
-      next() > 0.45 ? lift(surface.get(x, y), 0.17) : mix(surface.get(x, y), BLACK, 0.18);
-    surface.rect(x, y - tall, 1, tall, color);
-    surface.rect(x + 2, y - tall, 1, tall, color);
-    surface.rect(x + 1, y - tall + 1, 1, tall, color);
+    const rows = tufts[Math.min(tufts.length - 1, Math.floor(depth * 3.4 + sprout() * 1.8))];
+    const under = surface.get(x, y);
+    const tones = sprout() > 0.4 ? [0.3, 0.17, -0.12] : [-0.12, -0.2, -0.26];
+    const [l, m, d] = tones.map((tone) =>
+      tone > 0 ? mix(under, meadow, tone) : mix(under, BLACK, -tone),
+    );
+    surface.art(rows, { l, m, d }, x - 2, y - rows.length + 1);
   }
 
   if (dark) surface.glow(house.x + 18, house.y + 4, 34, 9, flame, 0.2);
@@ -709,14 +740,15 @@ export function createScene(width: number, height: number, palette: Palette) {
         step % 5 ? wood : mix(wood, BLACK, 0.3),
       );
     }
+    const branch = random(12);
     const crown: Clump[] = [];
     for (let index = 0; index < Math.round(height / 9); index++) {
-      const turn = next() * Math.PI * 2;
-      const reach = Math.sqrt(next());
+      const turn = branch() * Math.PI * 2;
+      const reach = Math.sqrt(branch());
       crown.push({
         x: width - 12 + Math.cos(turn) * reach * 56,
         y: height * 0.2 + Math.sin(turn) * reach * height * 0.16,
-        r: 11 + next() * 9,
+        r: 11 + branch() * 9,
       });
     }
     // The lantern on the limb.
@@ -750,7 +782,15 @@ export function createScene(width: number, height: number, palette: Palette) {
   for (let x = 0; snowy && x < width; x++) {
     const tall = Math.round(edge(x) ** 2.4 * height * 0.055 + 2 + noise(x / 12, 60) * 3);
     for (let row = 0; row < tall; row++)
-      front.set(x, height - 1 - row, mix(snow.lit, snow.shade, smooth((tall - row) / 14) * 0.7));
+      front.set(
+        x,
+        height - 1 - row,
+        mix(
+          snow.lit,
+          snow.shade,
+          Math.min(3, Math.floor((tall - row + noise(x / 9, 61) * 3) / 4)) * 0.2,
+        ),
+      );
   }
 
   // Long grass right in front of the reader, thickest in the corners.
