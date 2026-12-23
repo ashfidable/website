@@ -65,6 +65,8 @@
   flex: none;
   width: var(--size);
   height: var(--size);
+  /* Fixed tracks: art bigger than its tile stays centred instead of hanging off one corner. */
+  grid-template: 100% / 100%;
   place-items: center;
 }
 .os-tile {
@@ -313,7 +315,7 @@
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
   border-bottom: 1px solid var(--os-line);
-  padding-inline: 0.375rem 0.5rem;
+  padding-inline: 0.5rem;
   background: var(--color-button-normal);
   cursor: grab;
   touch-action: none;
