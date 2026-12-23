@@ -1,12 +1,12 @@
 import {
   BLACK,
-  clamp,
   clumps,
-  dither,
   hex,
   mix,
   noise,
+  smooth,
   Surface,
+  tidy,
   WHITE,
   type Clump,
   type Rgb,
@@ -20,8 +20,12 @@ export function mountains(
   tones: { lit: Rgb; shade: Rgb; snow: Rgb; snowShade: Rgb; haze: Rgb },
   light: number,
 ) {
-  for (let x = 0; x < surface.width; x++) {
-    const rough = (noise(x / 5, 3) - 0.5) * 5 + (noise(x / 1.7, 9) - 0.5) * 2.4;
+  const { width } = surface;
+  const faces = [tones.shade, tones.lit, tones.snowShade, tones.snow];
+  const cells = new Int8Array(width * (foot + 1)).fill(-1);
+  const fog = new Float32Array(cells.length);
+  for (let x = 0; x < width; x++) {
+    const rough = (noise(x / 5, 3) - 0.5) * 5;
     let owner = peaks[0];
     let height = -Infinity;
     for (const peak of peaks) {
@@ -29,20 +33,23 @@ export function mountains(
       if (rise > height) [height, owner] = [rise, peak];
     }
     const top = Math.round(foot - Math.max(3, height + rough));
-    for (let y = top; y <= foot; y++) {
+    for (let y = Math.max(0, top); y <= foot; y++) {
       const depth = y - (foot - owner.h);
-      // The crest wanders as it comes down, and gullies break up both faces.
+      // The crest wanders as it comes down, and shade reaches past it into the gullies.
       const crest = owner.x + (noise(y / 7, owner.x) - 0.5) * (6 + depth * 0.5);
       const side = (x - crest) * light;
-      const gully = noise((x - side * 0.25) / 4 + owner.x, (y - Math.abs(side) * 0.8) / 9);
-      const lit = side > 0 ? gully > 0.24 : gully > 0.8;
-      const snowline = owner.h * 0.3 + (noise(x / 3, 5) - 0.5) * 14;
-      let color = lit ? tones.lit : tones.shade;
-      if (depth < snowline) color = lit ? tones.snow : tones.snowShade;
-      const fog = clamp((depth / owner.h) * 1.35 - 0.55);
-      surface.set(x, y, fog > dither(x, y) ? mix(color, tones.haze, 0.6) : color);
+      const lit = side > noise(x / 9 + owner.x, y / 7) * depth * 0.3;
+      const snowline = owner.h * (0.3 + (noise(x / 3, 5) - 0.5) * 0.2);
+      const at = y * width + x;
+      cells[at] = (depth < snowline ? 2 : 0) + (lit ? 1 : 0);
+      fog[at] = smooth((depth / owner.h) * 1.35 - 0.55) * 0.6;
     }
   }
+  tidy(cells, width);
+  cells.forEach((face, at) => {
+    if (face < 0) return;
+    surface.set(at % width, Math.floor(at / width), mix(faces[face], tones.haze, fog[at]));
+  });
 }
 
 export function pine(
@@ -59,14 +66,15 @@ export function pine(
   for (let row = 0; row < size; row++) {
     // Each skirt starts a little narrower than the last one ended.
     const step = row % tier;
-    const half = Math.round(row * 0.31 * (0.62 + (0.38 * step) / (tier - 1)));
+    // Little ones are stouter, or they'd be bare sticks.
+    const half = Math.round(row * (size > 14 ? 0.31 : 0.4) * (0.62 + (0.38 * step) / (tier - 1)));
     for (let across = -half; across <= half; across++) {
       const lit = across * light;
       const edge = step === tier - 1 && size > 14;
       surface.set(
         x + across,
         y - size + row,
-        snow && step < tier * 0.5 && noise((x + across) / 1.7, (y + row) / 1.7) > 0.36
+        snow && (step === 0 || (step < tier * 0.5 && lit > -half * 0.2))
           ? snow
           : edge || lit < -half * 0.25
             ? shade

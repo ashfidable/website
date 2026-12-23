@@ -34,7 +34,10 @@ export function savePlants(next: Plant[]) {
 
 /** The garden is drawn on whole pixels: about 200 across on phones, up to 480 on wide screens. */
 function grid() {
-  const scale = innerWidth < 640 ? 2 : Math.max(3, Math.round(innerWidth / 480));
+  const size = innerWidth < 640 ? 2 : Math.max(3, Math.round(innerWidth / 480));
+  // Whole pixels of the screen, not of the page: on a zoomed page or a display between 2x and 3x,
+  // some rows would come out fatter than others and show up as lines.
+  const scale = Math.max(1, Math.round(size * devicePixelRatio)) / devicePixelRatio;
   return { scale, width: Math.ceil(innerWidth / scale), height: Math.ceil(innerHeight / scale) };
 }
 

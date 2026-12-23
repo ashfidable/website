@@ -4,6 +4,7 @@ import {
   aurora,
   christmasTree,
   paintBulbs,
+  reindeer,
   santaHat,
   sleigh,
   snowTones,
@@ -14,14 +15,15 @@ import {
 import { inPond, layout, type Palette, type Plant } from "./garden-layout";
 import {
   BLACK,
+  blend,
   clamp,
   clumps,
   css,
-  dither,
   hex,
   mix,
   noise,
   random,
+  smooth,
   Surface,
   WHITE,
   type Clump,
@@ -100,26 +102,21 @@ export function createScene(width: number, height: number, palette: Palette) {
   // ---- Sky ----
   const stars: { x: number; y: number; phase: number; big: boolean }[] = [];
   for (let y = 0; y < horizon + 12; y++) {
-    const position = Math.min(0.999, y / horizon) * (bands.length - 1);
-    const band = Math.floor(position);
+    const air = blend(bands, y / horizon);
     for (let x = 0; x < width; x++) {
-      let color = bands[position - band > dither(x, y) ? band + 1 : band];
+      let color = air;
       // The Milky Way: a ragged diagonal of slightly brighter sky.
-      if (dark && snowy) {
-        const glow = aurora(x, y, width, horizon);
-        if (glow > dither(x, y))
-          color = mix(color, mix([96, 240, 178], accent, 0.2), 0.16 + glow * 0.3);
-      } else if (dark && !spooky) {
+      if (dark && snowy)
+        color = mix(color, mix([96, 240, 178], accent, 0.2), aurora(x, y, width, horizon) * 0.42);
+      else if (dark && !spooky) {
         const across = (x - width * 0.12) * 0.55 + (y - horizon * 0.75) * 0.9;
         const river =
           1 - Math.abs(across) / (height * 0.2) + (noise(x / 14, y / 14) - 0.5) * 1.3 - 0.25;
-        if (river * 0.5 > dither(x, y)) color = mix(color, accent, 0.09);
-        if (river > 0.2 && noise(x * 3.7, y * 3.1) > 0.965) color = mix(color, WHITE, 0.35);
+        color = mix(color, accent, smooth(river * 0.6) * 0.08);
       }
       const distance = Math.hypot(x - sun.x, y - sun.y) / sun.r;
-      const halo = clamp(1 - distance / (dark ? 3 : 4.6)) * (dark ? 0.9 : 1.1);
-      if (halo > dither(x, y)) color = mix(color, dark ? disk : [255, 246, 214], dark ? 0.12 : 0.3);
-      surface.set(x, y, color);
+      const halo = smooth(1 - distance / (dark ? 3.4 : 5)) * (dark ? 0.16 : 0.42);
+      surface.set(x, y, mix(color, dark ? disk : [255, 246, 214], halo));
     }
   }
   for (let index = 0; dark && index < width * (narrow ? 0.7 : 0.42); index++)
@@ -146,7 +143,7 @@ export function createScene(width: number, height: number, palette: Palette) {
     for (let y = -sun.r; y <= sun.r; y++)
       for (let x = -sun.r; x <= sun.r; x++) {
         const [u, v] = [x / sun.r, y / sun.r];
-        if (Math.hypot(u, v) > 1) continue;
+        if (Math.abs(x) > Math.round(Math.sqrt(sun.r ** 2 - y * y + sun.r * 0.6))) continue;
         let color = disk;
         for (const [left, top, size] of seas) {
           const reach = Math.hypot(u - left, v - top) + (noise(x / 2, y / 2) - 0.5) * 0.09;
@@ -154,13 +151,15 @@ export function createScene(width: number, height: number, palette: Palette) {
           else if (reach < size + 0.075 && v > top) color = rim;
         }
         // The far limb falls into shadow.
-        if (Math.hypot(u + 0.3, v + 0.3) - 0.82 > dither(x + 40, y + 40) * 0.5)
-          color = mix(color, base, 0.2);
+        color = mix(color, base, smooth((Math.hypot(u + 0.3, v + 0.3) - 0.75) * 1.6) * 0.3);
         surface.set(sun.x + x, sun.y + y, color);
       }
   } else {
     surface.disc(sun.x - 2, sun.y - 2, sun.r - 5, mix(disk, WHITE, 0.4));
   }
+
+  // Whatever still looks like this at the end is open sky, where stars can show.
+  const sky = surface.data.slice();
 
   // ---- Mountains ----
   const rock = mix(haze, dark ? base : mix(accent, [90, 110, 170], 0.5), dark ? 0.42 : 0.42);
@@ -238,19 +237,11 @@ export function createScene(width: number, height: number, palette: Palette) {
     for (let x = 0; x < width; x++) {
       const start = Math.round(top(x));
       for (let y = start; y < height; y++) {
-        const fog = clamp((y - start) / until) * mist;
-        const patch = noise(x / 17, y / 5) > 0.62;
-        surface.set(
-          x,
-          y,
-          y === start
-            ? shine
-            : fog > dither(x, y)
-              ? mix(color, haze, 0.35)
-              : patch
-                ? mix(color, shine, 0.25)
-                : color,
-        );
+        // Light catches the brow and fades down the slope, so there's no outline along the top.
+        const rim = smooth(1 - (y - start) / 5) * 0.55;
+        const patch = smooth((noise(x / 17, y / 5) - 0.45) * 3) * 0.2;
+        const lit = mix(color, shine, Math.max(rim, patch));
+        surface.set(x, y, mix(lit, haze, smooth((y - start) / until) * mist * 0.35));
       }
     }
   };
@@ -258,13 +249,13 @@ export function createScene(width: number, height: number, palette: Palette) {
   const farHill = ridge(5, height * 0.028, roll * 0.7);
   const farTop = (x: number) => horizon - height * 0.075 + farHill(x);
   const farGreens = greens(0.62);
-  for (let x = 0; x < width; x += 2 + Math.floor(next() * 4))
+  for (let x = 0; x < width; x += 4 + Math.floor(next() * 5))
     if (noise(x / 22, 1) > 0.34)
       pine(
         surface,
         x,
         Math.round(farTop(x)) + 2,
-        6 + Math.floor(next() * 7),
+        7 + Math.floor(next() * 7),
         farGreens,
         lightFrom(x),
         frost && mix(frost, haze, 0.5),
@@ -274,7 +265,7 @@ export function createScene(width: number, height: number, palette: Palette) {
   const nearHill = ridge(31, height * 0.02, roll * 0.55);
   const nearTop = (x: number) => horizon - height * 0.026 + nearHill(x);
   const nearGreens = greens(0.34);
-  for (let x = 0; x < width; x += 3 + Math.floor(next() * 7)) {
+  for (let x = 0; x < width; x += 5 + Math.floor(next() * 7)) {
     const y = Math.round(nearTop(x)) + 2;
     if (noise(x / 30, 7) > 0.5)
       pine(
@@ -329,28 +320,16 @@ export function createScene(width: number, height: number, palette: Palette) {
     for (let y = start; y < height; y++) {
       // Bands follow the lie of the land rather than the screen.
       const slope = (noise(x / 46, y / 15) - 0.5) * 1.5;
-      const position = clamp((y - start) / (height - start)) * steps + slope;
-      const level = Math.max(0, Math.floor(position + dither(x, y)));
+      const level = clamp(((y - start) / (height - start)) * steps + slope, 0, steps);
       const sheen = 1 - Math.hypot((x - sun.x) / (width * 0.34), (y - start - 4) / 34);
-      let color = mix(ground, deep, Math.min(level, 5) * (snowy ? 0.13 : dark ? 0.075 : 0.1));
+      let color = mix(ground, deep, level * (snowy ? 0.13 : dark ? 0.075 : 0.1));
       if (snowy) {
         // Wind-blown drifts: long ridges, bright on top and shaded underneath.
         const drift = noise(x / 34 + y / 60, y / 5.5) - noise(x / 34 + (y + 2) / 60, (y + 2) / 5.5);
-        if (Math.abs(drift) * 3.4 > dither(x, y))
-          color = mix(color, drift > 0 ? snow.bright : deep, drift > 0 ? 0.34 : 0.3);
-        if (noise(x * 2.3, y * 2.9) > 0.985) color = snow.bright;
+        color = mix(color, drift > 0 ? snow.bright : deep, smooth(Math.abs(drift) * 2.4) * 0.34);
       }
-      surface.set(
-        x,
-        y,
-        y === start
-          ? lift(ground, 0.28)
-          : y < start + 3 && dither(x, y) > 0.5
-            ? lift(color, 0.12)
-            : sheen > dither(x, y)
-              ? mix(color, disk, dark ? 0.1 : 0.12)
-              : color,
-      );
+      color = mix(color, disk, smooth(sheen) * 0.12);
+      surface.set(x, y, lift(color, smooth(1 - (y - start) / 6) * 0.2));
     }
   }
 
@@ -371,20 +350,10 @@ export function createScene(width: number, height: number, palette: Palette) {
   for (let y = house.y; y < height; y++) {
     const { x: center, half } = pathAt(y);
     for (let x = Math.round(center - half - 1); x <= center + half + 1; x++) {
-      const edge = Math.abs(x - center) - half + (noise(x / 2.5, y / 2.5) - 0.5) * 3;
+      const edge = Math.abs(x - center) - half + (noise(x / 5, y / 5) - 0.5) * 3;
       if (edge > 0) continue;
-      const pebble = noise(x * 0.9, y * 1.7);
-      surface.set(
-        x,
-        y,
-        edge > -1.3
-          ? mix(dirt, ground, 0.45)
-          : pebble > 0.8
-            ? mix(dirt, WHITE, dark ? 0.1 : 0.4)
-            : pebble < 0.16
-              ? mix(dirt, ground, 0.35)
-              : dirt,
-      );
+      const worn = smooth(noise(x / 7, y / 4)) * 0.22;
+      surface.set(x, y, mix(dirt, ground, edge > -1.3 ? 0.45 : worn));
     }
   }
 
@@ -401,57 +370,37 @@ export function createScene(width: number, height: number, palette: Palette) {
       else {
         // The sky upside down: bright far shore, deep near one.
         const down = (y - pond.y + pond.ry) / (pond.ry * 2);
-        const index = clamp(
-          bands.length - 1 - Math.floor(down * 4.5 + dither(x, y)),
-          0,
-          bands.length - 1,
-        );
+        const mirrored = blend(bands, 1 - down * 0.64);
         const color = dark
-          ? mix(mix(bands[index], accent, 0.08), [34, 84, 132], 0.42)
-          : mix(bands[index], [70, 160, 230], 0.42);
+          ? mix(mix(mirrored, accent, 0.08), [34, 84, 132], 0.42)
+          : mix(mirrored, [70, 160, 230], 0.42);
         if (snowy) {
           // Frozen over.
           const ice = mix(color, dark ? [150, 196, 238] : [222, 242, 252], dark ? 0.4 : 0.72);
-          const sheen = noise(x / 13, y / 3 + 20) > 0.6 && dither(x, y) > 0.5;
-          surface.set(x, y, reach > 0.9 || sheen ? mix(ice, WHITE, 0.28) : ice);
+          const sheen = smooth((noise(x / 13, y / 3 + 20) - 0.45) * 3) * 0.16;
+          surface.set(x, y, mix(ice, WHITE, reach > 0.9 ? 0.28 : sheen));
           continue;
         }
         surface.set(x, y, reach > 0.93 && y < pond.y ? mix(color, BLACK, 0.3) : color);
       }
     }
-  for (let index = 0; index < pond.rx / 2.6; index++) {
+  const water = surface.data.slice();
+  for (let index = 0; !snowy && index < pond.rx / 2.6; index++) {
     const y = Math.round(pond.y + (next() * 1.5 - 0.75) * pond.ry);
     const room = Math.sqrt(1 - ((y - pond.y) / pond.ry) ** 2) * pond.rx * 0.8;
     reflections.push({
       x: Math.round(pond.x + (next() * 2 - 1) * room),
       y,
-      w: 2 + Math.floor(next() * 5),
+      w: 3 + Math.floor(next() * 4),
       phase: next() * 10,
     });
   }
   const pad = tint([72, 158, 92], 0.7);
-  // Someone has been skating: long loops scored into the ice.
-  for (let loop = 0; snowy && loop < 4; loop++)
-    for (let turn = 0; turn < 90; turn++) {
-      const angle = turn / 24 + loop * 1.7;
-      const x = Math.round(pond.x + (Math.cos(angle) * 0.42 + (loop - 1.5) * 0.22) * pond.rx);
-      const y = Math.round(pond.y + (Math.sin(angle * 1.4) * 0.5 + (loop % 2) * 0.2) * pond.ry);
-      if (inPond(place, x, y, -3)) surface.set(x, y, mix(surface.get(x, y), WHITE, 0.4));
-    }
-  // The cats' night walk, printed across the snow.
-  for (let print = 0; snowy && print < (narrow ? 16 : 34); print++) {
-    const x = Math.round(width * (narrow ? 0.36 : 0.37) + print * (narrow ? 3 : 4));
-    const y = Math.round(
-      height * (narrow ? 0.945 : 0.9) + Math.sin(print / 5) * 4 - (print % 2) * 2 - print * 0.3,
-    );
-    surface.rect(x, y, 2, 1, mix(surface.get(x, y), snow.shade, 0.75));
-    surface.set(x, y + 1, mix(surface.get(x, y + 1), snow.bright, 0.5));
-  }
   const pads = [
     [-0.55, 0.35, 1],
     [-0.38, 0.55, 0],
-    [0.5, -0.25, 0],
-    [0.62, 0.05, 1],
+    [0.6, -0.25, 0],
+    [0.72, 0.05, 1],
   ];
   for (const [x, y, bloom] of snowy ? [] : pads) {
     const left = Math.round(pond.x + x * pond.rx);
@@ -465,7 +414,12 @@ export function createScene(width: number, height: number, palette: Palette) {
   }
 
   // Tundra patrols the fence and Maple keeps watch by the water.
-  const tundra = { x: house.x + (narrow ? -24 : 56), y: house.y + (narrow ? 0 : 6) };
+  // On a small screen the big tree would hide her there, so she sits out past the fence.
+  const hidden = house.x + 72 > width - 40;
+  const tundra = {
+    x: house.x + (narrow ? -24 : hidden ? -72 : 56),
+    y: house.y + (narrow ? 0 : 6),
+  };
   const maple = {
     x: Math.round(pond.x + pond.rx * (narrow ? 1 : 1.12)),
     y: Math.round(pond.y - 6),
@@ -481,6 +435,7 @@ export function createScene(width: number, height: number, palette: Palette) {
   };
   // ---- Everything standing on the grass, back to front ----
   const props: { y: number; draw: () => void }[] = [];
+  const edge = (x: number) => Math.abs(x / width - 0.5) * 2;
   const blocked = (x: number, y: number, spare = 4) =>
     onPath(x, y, spare) ||
     inPond(place, x, y, 5) ||
@@ -488,21 +443,30 @@ export function createScene(width: number, height: number, palette: Palette) {
     Math.hypot(x - tundra.x - 7, y - tundra.y - 8) < 13 ||
     (snowy && Math.abs(x - fir.x) < 24 && Math.abs(y - fir.y) < 10) ||
     (snowy && Math.hypot(x - man.x, y - man.y) < 12) ||
-    (x > house.x - 6 && x < house.x + 44 && y < house.y + 6);
+    (x > house.x - 6 && x < house.x + 44 && y < house.y + 6) ||
+    // Only slivers would show around the big tree.
+    (!narrow && x > width - 52) ||
+    // The same goes for the grass and snow in front.
+    y > height - 6 - edge(x) ** 3 * 22 ||
+    (!narrow &&
+      !snowy &&
+      x > house.x - 56 &&
+      x < house.x - 6 &&
+      y > house.y + 5 &&
+      y < house.y + 32);
 
   // Picket fence, open where the path comes through.
-  const picket = hex(dark ? "#a898b4" : snowy ? "#b98a6a" : "#fffaf0");
+  const picket = hex(snowy ? (dark ? "#6b4b52" : "#b98a6a") : dark ? "#a898b4" : "#fffaf0");
   const fence = (from: number, to: number) => {
     for (let x = from; x < to; x++) {
-      const y = house.y + 5 + Math.round(groundHill(x) - groundHill(house.x + 17));
       const post = (x - from) % 4;
+      const y = house.y + 5 + Math.round(groundHill(x - post) - groundHill(house.x + 17));
       props.push({
         y,
         draw: () => {
           if (post === 0) surface.rect(x, y - 7, 2, 7, picket);
           if (post === 1) surface.set(x, y - 8, picket);
-          if (snowy && post < 2) surface.set(x, y - 8 - post, snow.bright);
-          if (snowy) surface.set(x, y - 6, snow.bright);
+          if (snowy && post < 2) surface.set(x, y - 8, snow.bright);
           surface.set(x, y - 5, mix(picket, BLACK, 0.12));
           surface.set(x, y - 2, mix(picket, BLACK, 0.12));
         },
@@ -567,7 +531,11 @@ export function createScene(width: number, height: number, palette: Palette) {
 
   // Rocks, bushes, reeds.
   const stone = mix(turf, dark ? [150, 142, 176] : [214, 210, 222], 0.62);
-  const boulder = (x: number, y: number, size: number) =>
+  const taken: { x: number; y: number }[] = [];
+  const free = (x: number, y: number, spare: number) =>
+    taken.every((spot) => Math.abs(spot.x - x) >= spare || Math.abs(spot.y - y) >= spare);
+  const boulder = (x: number, y: number, size: number) => {
+    taken.push({ x, y });
     props.push({
       y,
       draw: () =>
@@ -582,6 +550,7 @@ export function createScene(width: number, height: number, palette: Palette) {
           { rough: 0.12, floor: y + 1, squash: 0.8 },
         ),
     });
+  };
   boulder(Math.round(pond.x + pond.rx * 0.96), Math.round(pond.y + pond.ry * 0.7), 4);
   boulder(Math.round(pond.x - pond.rx * 1.02), Math.round(pond.y - pond.ry * 0.2), 3);
   for (let index = 0; index < width / 70; index++) {
@@ -614,20 +583,20 @@ export function createScene(width: number, height: number, palette: Palette) {
     for (let x = 1; x < width; x += 3) {
       const at = x + Math.floor(next() * 3);
       const drift = noise(at / 24, y / 9 + 40);
-      if (drift < 0.7 || next() > (drift - 0.62) * 2.2 || blocked(at, y, 3)) continue;
+      if (drift < 0.74 || next() > (drift - 0.62) * 2.2 || blocked(at, y, 3)) continue;
+      // Too far away to be more than a dot, or too close to another to keep its shape.
+      if (y < horizon + (height - horizon) * 0.3) continue;
+      if (!free(at, y, 5)) continue;
+      taken.push({ x: at, y });
       const color =
         blooms[Math.floor(noise(at / 46, y / 22 + 90) * 1.5 * blooms.length) % blooms.length];
       props.push({
         y,
         draw: () => {
           surface.set(at, y, here[0]);
-          surface.set(at, y - 1, color);
-          if (y > horizon + (height - horizon) * 0.5) {
-            surface.set(at - 1, y - 2, color);
-            surface.set(at + 1, y - 2, color);
-            surface.set(at, y - 3, color);
-            surface.set(at, y - 2, hex("#ffd166"));
-          }
+          surface.rect(at, y - 3, 1, 3, color);
+          surface.rect(at - 1, y - 2, 3, 1, color);
+          surface.set(at, y - 2, color[2] > 110 ? hex("#ffd166") : hex("#cf7422"));
         },
       });
     }
@@ -641,8 +610,11 @@ export function createScene(width: number, height: number, palette: Palette) {
     const x = Math.floor(next() * width);
     const y = Math.floor(horizon + 16 + next() * (height - horizon - 18));
     const rows: string[] = plants[wild[Math.floor(next() * wild.length)]];
-    if (!blocked(x + 3, y, 7))
-      props.push({ y, draw: () => surface.art(rows, plantInk, x, y - rows.length) });
+    const middle = { x: x + 3, y: y - 4 };
+    if (x > width - 8 || !free(middle.x, middle.y, 8)) continue;
+    if (blocked(middle.x, y, 7) || blocked(middle.x, y - rows.length, 0)) continue;
+    taken.push(middle);
+    props.push({ y, draw: () => surface.art(rows, plantInk, x, y - rows.length) });
   }
 
   if (snowy) {
@@ -666,6 +638,8 @@ export function createScene(width: number, height: number, palette: Palette) {
     const x = Math.floor(next() * width);
     const y = Math.floor(groundTop(x) + 4 + next() * (height - horizon));
     if (blocked(x, y, 0) || y >= height) continue;
+    if (index % 3 || !free(x, y, 7)) continue;
+    taken.push({ x, y });
     const tall = 1 + Math.floor(((y - horizon) / (height - horizon)) * 2.4 + next());
     const color =
       next() > 0.45 ? lift(surface.get(x, y), 0.17) : mix(surface.get(x, y), BLACK, 0.18);
@@ -710,7 +684,7 @@ export function createScene(width: number, height: number, palette: Palette) {
       for (let x = Math.round(center - half); x <= center + half; x++) {
         const across = (x - center) / half;
         // Roots run out unevenly into the grass.
-        if (y > root.y - 5 + noise(x / 4, 2) * 14 - Math.abs(across) * 5) continue;
+        if (y > root.y + 4 + noise(x / 6, 2) * 4 - Math.abs(across) * 7) continue;
         const grain = noise(x / 1.6, y / 9);
         front.set(
           x,
@@ -752,13 +726,21 @@ export function createScene(width: number, height: number, palette: Palette) {
     front.rect(lantern.x - 1, lantern.y + 4, 5, 5, dark ? flame : hex("#fff1c9"));
     front.rect(lantern.x, lantern.y + 5, 2, 2, hex("#fffbe8"));
     front.rect(lantern.x - 1, lantern.y + 9, 5, 1, hex(dark ? "#453a56" : "#6b5f78"));
+    // Fill the middle, so no scraps of sky show through.
+    crown.push({ x: width - 14, y: height * 0.2, r: 22 });
+    for (let index = 0; index < 8; index++)
+      crown.push({
+        x: width - 14 + Math.cos(index * 0.8) * 26,
+        y: height * 0.2 + Math.sin(index * 0.8) * height * 0.09,
+        r: 17,
+      });
     crown.push(
       { x: root.x - 40, y: height * 0.36, r: 9 },
       { x: root.x - 32, y: height * 0.335, r: 11 },
     );
     crown.sort((a, b) => a.y - b.y);
-    clumps(front, crown, laden(leaves), -1, { rough: 0.3, grain: 3 });
-    if (snowy) frontBulbs.push(...treeLights(front, crown, next));
+    clumps(front, crown, laden(leaves), -1, { rough: 0.3, grain: 4.2 });
+    if (snowy && dark) frontBulbs.push(...treeLights(front));
     if (dark) front.glow(lantern.x + 1, lantern.y + 6, 13, 13, flame, 0.3);
   }
 
@@ -766,60 +748,57 @@ export function createScene(width: number, height: number, palette: Palette) {
 
   // A drift banked up in the corners.
   for (let x = 0; snowy && x < width; x++) {
-    const corner = Math.abs(x / width - 0.5) * 2;
-    const tall = Math.round(corner ** 2.4 * height * 0.055 + 2 + noise(x / 12, 60) * 3);
+    const tall = Math.round(edge(x) ** 2.4 * height * 0.055 + 2 + noise(x / 12, 60) * 3);
     for (let row = 0; row < tall; row++)
-      front.set(
-        x,
-        height - 1 - row,
-        row === tall - 1
-          ? snow.bright
-          : (tall - row) / tall - 0.15 > dither(x, row)
-            ? mix(snow.lit, snow.shade, 0.7)
-            : snow.lit,
-      );
+      front.set(x, height - 1 - row, mix(snow.lit, snow.shade, smooth((tall - row) / 14) * 0.7));
   }
 
   // Long grass right in front of the reader, thickest in the corners.
   for (let x = 0; !snowy && x < width; x++) {
-    const corner = Math.abs(x / width - 0.5) * 2;
-    const tall = Math.round((corner ** 3 * 20 + 2) * (0.35 + noise(x / 1.4, 60) * 0.9));
+    const tall = Math.round((edge(x) ** 3 * 18 + 5) * (0.55 + noise(x / 2.2, 60) * 0.7));
     const lean = noise(x / 6, 70) > 0.5 ? 1 : -1;
     const blade = mix(deep, dark ? BLACK : [20, 80, 70], 0.35 + noise(x / 2, 80) * 0.25);
     for (let row = 0; row < tall; row++)
       front.set(
         x + Math.round((row / 9) ** 2 * lean),
         height - 1 - row,
-        row > tall - 3 ? lift(blade, 0.16) : blade,
+        tall > 6 && row > tall - 3 ? lift(blade, 0.16) : blade,
       );
   }
 
   // ---- Clouds, drawn once each and then only moved ----
   const cloudTones: Rgb[] = dark
     ? [
-        mix(bands[2], accent, 0.08),
-        mix(bands[3], accent, 0.1),
-        mix(bands[4], accent, 0.16),
-        mix(bands[5], WHITE, 0.16),
+        mix(bands[4], WHITE, 0.02),
+        mix(bands[4], WHITE, 0.07),
+        mix(bands[5], WHITE, 0.08),
+        mix(bands[5], WHITE, 0.18),
       ]
     : [mix(bands[1], WHITE, 0.35), mix(bands[2], WHITE, 0.62), WHITE, WHITE];
   const clouds = Array.from({ length: narrow ? 3 : 6 }, (_, index) => {
     const size = Math.round((narrow ? 26 : 34) + next() * 34);
     const tall = Math.round(size * 0.42);
-    const puff = new Surface(size + 4, tall + 4);
+    // Headroom for the puffs that rise highest, or their tops come out flat.
+    const head = Math.ceil(tall * 0.35);
+    const puff = new Surface(size + 4, head + tall + 4);
     // Small puffs behind, bigger ones in front of them, all sitting on one flat base.
     const balls: Clump[] = Array.from({ length: 11 }, () => {
       const across = next();
       const r = tall * (0.16 + Math.sin(across * Math.PI) * (0.14 + next() * 0.2));
       const rise = Math.sin(across * Math.PI) ** 1.5 * tall * 0.42 * next();
-      return { x: 2 + r + across * (size - r * 2), y: tall - r * 0.5 - rise, r };
+      return { x: 2 + r + across * (size - r * 2), y: head + tall - r * 0.5 - rise, r };
     }).sort((a, b) => a.y - b.y);
-    clumps(puff, balls, cloudTones, -1, { rough: 0.1, grain: 3, floor: tall - 1 });
+    clumps(puff, balls, cloudTones, -1, { rough: 0.1, grain: 3, floor: head + tall - 1 });
     return {
       image: toCanvas(puff),
       width: size + 4,
       x: next() * width,
-      y: Math.floor(height * (narrow ? 0.12 + next() * 0.3 : 0.1 + next() * 0.28)),
+      // Always above the chimney, however short the screen is.
+      y:
+        Math.min(
+          Math.floor(height * (narrow ? 0.12 + next() * 0.3 : 0.1 + next() * 0.28)),
+          house.y - 38 - tall,
+        ) - head,
       speed: 0.5 + index * 0.22,
     };
   });
@@ -853,18 +832,31 @@ export function createScene(width: number, height: number, palette: Palette) {
     balloon.rect(9, 31, 7, 1, hex("#c98f63"));
   }
 
-  const flakes = Array.from({ length: snowy ? Math.round((width * height) / 850) : 0 }, () => ({
+  const flakes = Array.from({ length: snowy ? Math.round((width * height) / 1300) : 0 }, () => ({
     x: next() * width,
     y: next() * height,
     speed: 9 + next() * 14,
     phase: next() * 10,
     big: next() > 0.82,
   }));
-  const bugs = Array.from({ length: snowy ? 0 : narrow ? 8 : 18 }, () => ({
+  const bugs = Array.from({ length: snowy ? 0 : narrow ? 4 : 9 }, () => ({
     x: next() * width,
-    y: horizon - 4 + next() * (height - horizon) * 0.85,
+    y: horizon + 14 + next() * (height - horizon) * 0.7,
     phase: next() * 10,
-  }));
+  })).filter(({ x, y }) => !inPond(place, x, y, 12));
+
+  const matches = (before: typeof sky, x: number, y: number) => {
+    const at = (y * width + x) * 4;
+    return [0, 1, 2].every((channel) => before[at + channel] === surface.data[at + channel]);
+  };
+  /** Nothing has been drawn on any of this since `before` was copied. */
+  const untouched = (before: typeof sky, x: number, y: number, w: number, h: number) => {
+    if (x < 0 || y < 0 || x + w > width || y + h > height) return false;
+    for (let row = y; row < y + h; row++)
+      for (let column = x; column < x + w; column++)
+        if (!matches(before, column, row)) return false;
+    return true;
+  };
 
   return {
     canvas: toCanvas(surface),
@@ -873,7 +865,12 @@ export function createScene(width: number, height: number, palette: Palette) {
     height,
     horizon,
     dark,
-    stars,
+    stars: stars.filter(
+      ({ x, y }, index) =>
+        index % 2 === 0 &&
+        Math.hypot(x - sun.x, y - sun.y) > sun.r + 3 &&
+        untouched(sky, x - 1, y - 1, 3, 3),
+    ),
     clouds,
     bugs,
     snowy,
@@ -881,15 +878,11 @@ export function createScene(width: number, height: number, palette: Palette) {
     bulbs,
     frontBulbs,
     sleighY: Math.round(sun.y + (narrow ? 26 : -4)),
-    reflections,
+    // Each one slides two pixels as it shines, and only ever over open water.
+    reflections: reflections.filter(({ x, y, w }) => untouched(water, x, y, w + 2, 1)),
     star: css(mix(accent, WHITE, 0.75)),
     bug: dark ? "#ffe58a" : css(mix(accent, WHITE, 0.25)),
     ripple: css(mix(haze, WHITE, dark ? 0.35 : 0.6)),
-    petal: css(mix(accent, WHITE, 0.35)),
-    petals:
-      narrow || snowy
-        ? []
-        : Array.from({ length: 7 }, () => ({ x: width - next() * 70, phase: next() })),
     balloon:
       narrow || dark ? null : { image: toCanvas(balloon), x: width * 0.44, y: height * 0.27 },
     maple,
@@ -937,39 +930,34 @@ export function drawScene(context: Context, scene: Scene, planted: Plant[], time
   if (scene.snowy && flight < 1) {
     context.globalAlpha = 1;
     const left = Math.round(flight * (width + 60)) - 45;
-    sleigh.forEach((row, down) => {
-      for (let across = 0; across < row.length; across++) {
-        if (!plantInk[row[across]]) continue;
-        const bob = Math.sin(time * 5 - across / 5) * 0.8;
-        const rise = Math.sin(flight * Math.PI) * height * 0.03;
-        context.fillStyle = css(plantInk[row[across]]);
-        context.fillRect(left + across, Math.round(scene.sleighY + down + bob - rise), 1, 1);
-      }
+    const rise = Math.sin(flight * Math.PI) * height * 0.03;
+    [sleigh, reindeer, reindeer, reindeer].forEach((rows, place) => {
+      const bob = Math.sin(time * 5 - place * 1.6) * 0.8;
+      drawArt(context, rows, left + place * 9, Math.round(scene.sleighY + bob - rise));
     });
     context.fillStyle = "#ffe9a8";
-    for (let spark = 0; spark < 14; spark++) {
-      context.globalAlpha = (1 - spark / 14) * (Math.sin(time * 9 + spark * 2) > 0 ? 0.9 : 0.3);
+    for (let spark = 0; spark < 8; spark++) {
+      context.globalAlpha = (1 - spark / 8) * 0.8;
       const drop = Math.sin(spark * 4 + time * 2) * 2;
       context.fillRect(left - 3 - spark * 3, Math.round(scene.sleighY + 6 + drop), 1, 1);
     }
   }
 
-  context.fillStyle = scene.star;
-  if (scene.dark) {
-    // Now and then, one falls.
-    const age = (time % 11) / 0.9;
-    const turn = Math.floor(time / 11);
-    if (age < 1) {
-      const x = width * (0.25 + ((turn * 0.37) % 0.45)) - age * 60;
-      const y = height * (0.06 + ((turn * 0.23) % 0.12)) + age * 26;
-      for (let tail = 0; tail < 9; tail++) {
-        context.globalAlpha = (1 - tail / 9) * (1 - age * 0.5);
-        context.fillRect(Math.round(x + tail * 2), Math.round(y - tail * 0.87), 2, 1);
-      }
-    }
+  // Birds pass behind the clouds: against white they would only be specks.
+  context.globalAlpha = 1;
+  context.fillStyle = "#5a4a78";
+  for (let bird = 0; bird < scene.birds; bird++) {
+    const x = Math.round((time * 5 + bird * 9 + width * 0.3) % (width + 60)) - 30;
+    const y = Math.round(height * 0.36 + Math.abs(bird - 2) * 5 + Math.sin(time * 0.7 + bird) * 2);
+    // Wings go up or down but never level: a flat bird is only a dash.
+    const wing = Math.floor(time * 4 + bird * 0.7) % 2 ? -1 : 1;
+    context.fillRect(x, y, 1, 1);
+    context.fillRect(x - 1, y + (wing > 0 ? 0 : -1), 1, 1);
+    context.fillRect(x + 1, y + (wing > 0 ? 0 : -1), 1, 1);
+    context.fillRect(x - 2, y + wing, 1, 1);
+    context.fillRect(x + 2, y + wing, 1, 1);
   }
 
-  context.globalAlpha = scene.dark ? 0.8 : 1;
   for (const cloud of scene.clouds) {
     const x = Math.floor((cloud.x + time * cloud.speed) % (width + cloud.width)) - cloud.width;
     context.drawImage(cloud.image, x, cloud.y);
@@ -983,27 +971,18 @@ export function drawScene(context: Context, scene: Scene, planted: Plant[], time
       Math.round(y + Math.sin(time * 0.3) * 3),
     );
   }
-  context.fillStyle = "#5a4a78";
-  for (let bird = 0; bird < scene.birds; bird++) {
-    const x = Math.round((time * 5 + bird * 9 + width * 0.3) % (width + 60)) - 30;
-    const y = Math.round(height * 0.36 + Math.abs(bird - 2) * 5 + Math.sin(time * 0.7 + bird) * 2);
-    const wing = Math.floor(time * 4 + bird * 0.7) % 2;
-    context.fillRect(x, y, 1, 1);
-    context.fillRect(x - 2, y - wing, 2, 1);
-    context.fillRect(x + 1, y - wing, 2, 1);
-  }
-
   context.fillStyle = scene.dark ? "#d9cfe6" : "#ffffff";
   for (let puff = 0; puff < 5; puff++) {
     const age = (time * 0.22 + puff / 5) % 1;
-    context.globalAlpha = (1 - age) * 0.6;
-    const size = 2 + Math.round(age * 4);
-    context.fillRect(
-      Math.round(scene.chimney.x + Math.sin(age * 5 + puff) * 2 + age * 9),
-      Math.round(scene.chimney.y - age * 24),
-      size,
-      size,
-    );
+    context.globalAlpha = (1 - age) ** 1.5 * 0.6;
+    const size = 4 + Math.round(age * 2);
+    const x = Math.round(scene.chimney.x + Math.sin(age * 5 + puff) * 2 + age * 9);
+    const y = Math.round(scene.chimney.y - age * 24);
+    // Corners off, so it billows instead of looking like a stray square.
+    for (let row = 0; row < size; row++) {
+      const inset = row === 0 || row === size - 1 ? 1 : 0;
+      context.fillRect(x + inset, y + row, size - inset * 2, 1);
+    }
   }
 
   context.fillStyle = scene.ripple;
@@ -1016,10 +995,12 @@ export function drawScene(context: Context, scene: Scene, planted: Plant[], time
   context.globalAlpha = 1;
 
   // A duck, turning round at each end of the pond.
-  const lap = Math.sin(time * 0.06);
+  // Its beak and wake stay clear of the lily pads on both sides.
+  const [west, east] = [-0.38 * scene.pond.rx + 8, 0.6 * scene.pond.rx - 14];
+  const lap = (west + east) / 2 + (Math.sin(time * 0.06) * (east - west)) / 2;
   const ahead = Math.cos(time * 0.06) > 0;
   const duck = {
-    x: Math.round(scene.pond.x + lap * scene.pond.rx * 0.45),
+    x: Math.round(scene.pond.x + lap),
     y: Math.round(scene.pond.y - scene.pond.ry * 0.12 + Math.sin(time * 1.6) * 0.6),
   };
   const paddle = (color: string, x: number, y: number, w: number, h: number) => {
@@ -1033,7 +1014,7 @@ export function drawScene(context: Context, scene: Scene, planted: Plant[], time
   paddle("#2a1f3d", 6, 0, 1, 1);
   paddle("#f0963c", 8, 1, 1, 1);
   context.globalAlpha = 0.4;
-  paddle(scene.ripple, -3, 5, 12, 1);
+  if (!scene.snowy) paddle(scene.ripple, -3, 5, 12, 1);
   if (scene.snowy) {
     paddle("#e0525a", 5, 2, 3, 1);
     paddle("#e0525a", 4, 3, 1, 2);
@@ -1063,17 +1044,6 @@ export function drawScene(context: Context, scene: Scene, planted: Plant[], time
   context.drawImage(scene.front, 0, 0);
   blink(context, scene.frontBulbs, scene.dark, time);
 
-  context.fillStyle = scene.petal;
-  for (const petal of scene.petals) {
-    const age = (time * 0.05 + petal.phase) % 1;
-    context.fillRect(
-      Math.round(petal.x - age * 70 + Math.sin(age * 22) * 5),
-      Math.round(height * (0.3 + age * 0.66)),
-      Math.floor(time * 3 + petal.phase * 9) % 2 ? 2 : 1,
-      1,
-    );
-  }
-
   context.fillStyle = "#ffffff";
   for (const flake of scene.flakes) {
     const y = Math.floor((flake.y + time * flake.speed) % (height + 4)) - 2;
@@ -1091,20 +1061,21 @@ export function drawScene(context: Context, scene: Scene, planted: Plant[], time
   context.fillStyle = scene.bug;
   for (const bug of scene.bugs) {
     const glow = Math.sin(time * 1.7 + bug.phase);
-    if (scene.dark && glow < -0.2) continue;
+    if (scene.dark && glow < 0) continue;
     const x = Math.round(bug.x + Math.sin(time * 0.4 + bug.phase) * 9);
     const y = Math.round(bug.y + Math.cos(time * 0.55 + bug.phase * 2) * 5);
     if (scene.dark) {
-      context.globalAlpha = Math.max(0, glow) * 0.28;
+      context.globalAlpha = glow * 0.28;
       context.fillRect(x - 1, y, 3, 1);
       context.fillRect(x, y - 1, 1, 3);
     }
-    context.globalAlpha = scene.dark ? 0.4 + Math.max(0, glow) * 0.6 : 1;
+    context.globalAlpha = scene.dark ? glow : 1;
     context.fillRect(x, y, 1, 1);
-    // By day the same dots are butterflies, so they flap.
-    if (!scene.dark && Math.floor(time * 6 + bug.phase) % 2) {
-      context.fillRect(x - 1, y - 1, 1, 1);
-      context.fillRect(x + 1, y - 1, 1, 1);
+    // By day they're butterflies, so they flap.
+    if (!scene.dark) {
+      const open = Math.floor(time * 6 + bug.phase) % 2;
+      context.fillRect(x - 1, y - 1, 1, 1 + open);
+      context.fillRect(x + 1, y - 1, 1, 1 + open);
     }
   }
   context.globalAlpha = 1;

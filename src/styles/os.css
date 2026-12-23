@@ -29,11 +29,17 @@
   inset: 0;
   overflow: hidden;
   /* Sky and grass in the theme's colours while the worker draws the first frame. */
+  --horizon: 68%;
   background: linear-gradient(
     var(--color-theme-primary),
-    color-mix(in srgb, var(--color-theme-secondary) 60%, var(--color-theme-primary)) 68%,
-    color-mix(in srgb, #3f9a6c 60%, var(--color-theme-primary)) 68%
+    color-mix(in srgb, var(--color-theme-secondary) 60%, var(--color-theme-primary)) var(--horizon),
+    color-mix(in srgb, #3f9a6c 60%, var(--color-theme-primary)) var(--horizon)
   );
+}
+@media (orientation: portrait) {
+  .os-garden {
+    --horizon: 75%;
+  }
 }
 .os-garden-canvas {
   position: absolute;

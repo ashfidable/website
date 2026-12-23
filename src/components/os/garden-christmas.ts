@@ -1,4 +1,4 @@
-import { BLACK, dither, hex, mix, noise, Surface, WHITE, type Rgb } from "./surface";
+import { BLACK, hex, mix, noise, Surface, WHITE, type Rgb } from "./surface";
 
 /** A bulb that's painted dim into the scene and blinks on top of it. */
 export type Bulb = { x: number; y: number; color: string; phase: number };
@@ -71,7 +71,7 @@ export function christmasTree(
         top,
         snowy
           ? across > half * 0.3
-            ? snow.shade
+            ? mix(snow.shade, snow.bright, 0.4)
             : snow.bright
           : step === tier - 1 || across > half * 0.45
             ? mix(leaf, BLACK, 0.32)
@@ -148,39 +148,47 @@ export function snowyCottage(
   ).filter(({ x: left }) => left < x + 10 || left > x + 25);
 }
 
-/** Lights wound through the big tree at the edge of the screen. */
-export function treeLights(
-  surface: Surface,
-  crown: { x: number; y: number; r: number }[],
-  next: () => number,
-) {
-  return crown.flatMap(({ x, y, r }, index) => {
-    const turn = next() * Math.PI * 2;
-    const spot = bulb(x + Math.cos(turn) * r * 0.6, y + Math.sin(turn) * r * 0.6, index);
-    const inside = spot.x >= 0 && spot.x < surface.width - 1 && spot.y > 0;
-    return inside && surface.data[(spot.y * surface.width + spot.x) * 4 + 3] ? [spot] : [];
-  });
+/** Strings of lights hanging across the crown of the big tree at the edge of the screen. */
+export function treeLights({ data, width, height }: Surface) {
+  const leafy = (x: number, y: number) =>
+    x >= 0 && y >= 0 && x < width && data[(y * width + x) * 4 + 3] > 0;
+  return [0.12, 0.2, 0.28].flatMap((level, string) =>
+    Array.from({ length: 18 }, (_, index) => {
+      const x = width - 4 - index * 5;
+      const sag = Math.abs(Math.sin((x + string * 11) / 13)) * 5;
+      return bulb(x, height * level + sag + index * 0.4, index + string);
+    }).filter(({ x, y }) => leafy(x - 2, y) && leafy(x + 2, y) && leafy(x, y - 2)),
+  );
 }
 
 /** Unlit bulbs, for the frames when they're off. */
 export function paintBulbs(surface: Surface, bulbs: Bulb[], dark: boolean) {
-  for (const { x, y, color } of bulbs) {
+  for (const { x, y, color } of bulbs)
     surface.set(x, y, mix(hex(color), BLACK, dark ? 0.35 : 0.12));
-    if (dark && dither(x, y) > 0.5) surface.set(x, y - 1, mix(hex(color), BLACK, 0.6), 0.5);
-  }
 }
 
 export const santaHat = ["...ww", "..rr.", ".rrrr", "wwwww"];
 
-/** Santa, his sleigh and three reindeer, small enough to cross the moon. */
+/** Santa and his sleigh, small enough to cross the moon. */
 export const sleigh = [
-  "...........................n.n.......",
-  "..r...............n.n.......nn.n.n...",
-  ".rwr...n.n.........nn........nn.nn...",
-  ".wrr....nn....nnnnnnnr..nnnnnnn..nnr.",
-  "rrrr.r.nnnr...nnnnn.....nnnnn...nnn..",
-  "Rrrrrr.nnn....n...n....n....n..n..n..",
-  "RRRRRy.n..n...........................",
-  ".y..y................................",
-  "yyyyyy...............................",
+  ".......",
+  "..r....",
+  ".rwr...",
+  ".wrr...",
+  "rrrr.r.",
+  "Rrrrrr.",
+  "RRRRRy.",
+  ".y..y..",
+  "yyyyyy.",
+];
+
+/** One of the three that pull it. */
+export const reindeer = [
+  "....n.n",
+  ".....n.",
+  "....nnr",
+  "nnnnnn.",
+  ".nnnnn.",
+  ".n...n.",
+  ".n...n.",
 ];
