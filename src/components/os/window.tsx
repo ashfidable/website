@@ -9,11 +9,20 @@ import {
 } from "react";
 import { focusRing } from "../terminal/data";
 import { ViewIcon, type View } from "./apps";
-import { boxOf, closeInto, moveFrom, openFrom, perFrame, settle, type Box } from "./motion";
+import { closeInto, openFrom, type Spot } from "./flight";
+import { moveFrom, perFrame, settle, type Box } from "./motion";
 import { TitleSlot } from "./views";
 
 export type Layout = "normal" | "max" | "left" | "right";
-export type Win = { view: View; z: number; minimized: boolean; layout: Layout; box: Box };
+export type Win = {
+  view: View;
+  z: number;
+  minimized: boolean;
+  /** On its way into the dock. Opening it again before it gets there turns it round. */
+  closing: boolean;
+  layout: Layout;
+  box: Box;
+};
 
 const MENU_BAR = 40;
 const EDGE = 10;
@@ -67,6 +76,7 @@ export function Window({
   origin,
   onFocus,
   onClose,
+  onClosed,
   onMinimize,
   onLayout,
   onSnapPreview,
@@ -75,9 +85,11 @@ export function Window({
   win: Win;
   focused: boolean;
   /** Where it was opened from, read once when it mounts. */
-  origin: () => Box | null;
+  origin: () => Spot | null;
   onFocus: () => void;
   onClose: () => void;
+  /** It has reached the dock and can be taken away. */
+  onClosed: () => void;
   onMinimize: () => void;
   onLayout: (layout: Layout, box?: Box) => void;
   onSnapPreview: (layout: Layout) => void;
@@ -85,11 +97,10 @@ export function Window({
 }) {
   const frame = useRef<HTMLElement>(null);
   const from = useRef<Box | null>(null);
-  const closing = useRef(false);
-  const minimizedBefore = useRef(false);
+  const goneBefore = useRef(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const { view, layout, box, minimized } = win;
-  const dockTile = `[data-dock-window="${view.id}"]`;
+  const { view, layout, box, minimized, closing } = win;
+  const gone = minimized || closing;
 
   useLayoutEffect(() => {
     void openFrom(frame.current!, origin());
@@ -99,25 +110,29 @@ export function Window({
   // Whichever window comes to the front has the keyboard too, unless something in it already does.
   useEffect(() => {
     const element = frame.current!;
-    if (focused && !minimized && !element.contains(document.activeElement))
+    if (focused && !gone && !element.contains(document.activeElement))
       element.focus({ preventScroll: true });
   }, [focused]);
 
   // Minimized windows stay mounted, so a half-read post is where you left it.
   useLayoutEffect(() => {
     const element = frame.current!;
-    if (minimized) {
-      void closeInto(element, boxOf(dockTile)).then((done) => {
-        if (done) element.dataset.stowed = "";
+    if (gone) {
+      const item = closing ? `[data-app-icon="${view.app}"]` : `[data-dock-window="${view.id}"]`;
+      const tile = document.querySelector<HTMLElement>(`.os-dock ${item} :is(.os-tile, .os-paper)`);
+      void closeInto(element, tile).then((done) => {
+        if (!done) return;
+        if (closing) onClosed();
+        else element.dataset.stowed = "";
       });
-    } else if (minimizedBefore.current) {
+    } else if (goneBefore.current) {
       delete element.dataset.stowed;
-      void openFrom(element, from.current ?? origin());
+      void openFrom(element, origin());
       element.focus({ preventScroll: true });
     }
     from.current = null;
-    minimizedBefore.current = minimized;
-  }, [minimized]);
+    goneBefore.current = gone;
+  }, [gone]);
 
   useLayoutEffect(() => {
     if (from.current) void moveFrom(frame.current!, from.current);
@@ -127,12 +142,6 @@ export function Window({
   const setLayout = (next: Layout, nextBox?: Box) => {
     from.current = frame.current!.getBoundingClientRect();
     onLayout(next, nextBox);
-  };
-
-  const close = () => {
-    if (closing.current) return;
-    closing.current = true;
-    void closeInto(frame.current!, null).then(onClose);
   };
 
   const drag = (event: PointerEvent<HTMLElement>) => {
@@ -247,14 +256,14 @@ export function Window({
       aria-label={view.title}
       data-os-window={view.id}
       data-focused={focused}
-      aria-hidden={minimized || undefined}
+      aria-hidden={gone || undefined}
       onPointerDownCapture={() => !focused && onFocus()}
       className="os-window"
       style={{ zIndex: win.z, ...(layout === "normal" ? box : layoutStyle[layout]) }}
     >
       <header
         className="os-titlebar"
-        inert={minimized}
+        inert={gone}
         onPointerDown={drag}
         onDoubleClick={(event) => {
           if (!(event.target as Element).closest("button, a"))
@@ -262,7 +271,7 @@ export function Window({
         }}
       >
         <div className="os-dots">
-          <button type="button" className={dot} onClick={close} aria-label="Close" title="Close">
+          <button type="button" className={dot} onClick={onClose} aria-label="Close" title="Close">
             <svg viewBox="0 0 8 8" aria-hidden="true">
               <path d="M2 2l4 4m0-4L2 6" />
             </svg>
@@ -299,7 +308,7 @@ export function Window({
       <div
         data-os-scroll
         data-scroll-restoration-id={`os-${view.id}`}
-        tabIndex={minimized ? -1 : 0}
+        tabIndex={gone ? -1 : 0}
         role="region"
         aria-label={`${view.title} content`}
         className="os-scroll"

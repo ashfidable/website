@@ -22,7 +22,8 @@ import { Sprite } from "../site";
 import { focusRing, latestPosts, latestSnippets } from "../terminal/data";
 import { AppIcon, apps, GlyphTile, LinkTile, viewForPath, ViewIcon, type View } from "./apps";
 import { addPlant, Garden, readPlants, savePlants } from "./garden";
-import { moveFrom, reducedMotion, type Box } from "./motion";
+import { spotOf, type Spot } from "./flight";
+import { EASE, moveFrom, reducedMotion, type Box } from "./motion";
 import { PhoneHome, PhoneScreens } from "./phone";
 import type { Plant } from "./garden-layout";
 import { Search } from "./search";
@@ -63,18 +64,19 @@ function useNow() {
 
 /** Remembers what was last pressed, so windows can grow out of it. */
 function useOrigin() {
-  const press = useRef<{ box: Box; at: number } | null>(null);
+  const press = useRef<{ spot: Spot; at: number } | null>(null);
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
-      const target = (event.target as Element).closest?.("a, button, [role=option]");
-      const icon = target?.querySelector(".os-tile, .os-paper") ?? target;
-      if (icon) press.current = { box: icon.getBoundingClientRect(), at: Date.now() };
+      const target = (event.target as Element).closest?.<HTMLElement>("a, button, [role=option]");
+      const icon = target?.querySelector<HTMLElement>(".os-tile, .os-paper") ?? target;
+      if (icon) press.current = { spot: spotOf(icon), at: Date.now() };
     };
     window.addEventListener("click", onClick, true);
     return () => window.removeEventListener("click", onClick, true);
   }, []);
   return useCallback(() => {
-    const recent = press.current && Date.now() - press.current.at < 1500 ? press.current.box : null;
+    const recent =
+      press.current && Date.now() - press.current.at < 1500 ? press.current.spot : null;
     press.current = null;
     return recent?.width ? recent : null;
   }, []);
@@ -151,13 +153,22 @@ export function Desktop() {
     if (phone || !view || playing) return;
     setWins((current) => {
       const open = current.find((win) => win.view.id === view.id);
-      if (open?.z === top && !open.minimized && open.view === view) return current;
+      if (open?.z === top && !open.minimized && !open.closing && open.view === view) return current;
       const z = ++top;
       if (open)
-        return current.map((win) => (win === open ? { ...win, view, z, minimized: false } : win));
+        return current.map((win) =>
+          win === open ? { ...win, view, z, minimized: false, closing: false } : win,
+        );
       return [
         ...current,
-        { view, z, minimized: false, layout: "normal", box: placeWindow(view, current.length) },
+        {
+          view,
+          z,
+          minimized: false,
+          closing: false,
+          layout: "normal",
+          box: placeWindow(view, current.length),
+        },
       ];
     });
   }, [view, phone, playing]);
@@ -178,17 +189,18 @@ export function Desktop() {
   const update = (id: string, change: Partial<Win>) =>
     setWins((current) => current.map((win) => (win.view.id === id ? { ...win, ...change } : win)));
 
+  const showing = (win: Win) => !win.minimized && !win.closing;
   /** Hand focus to the next window down, or the desktop. */
   const leave = (id: string) => {
     if (view?.id !== id) return;
     const next = wins
-      .filter((win) => win.view.id !== id && !win.minimized)
+      .filter((win) => win.view.id !== id && showing(win))
       .sort((a, b) => b.z - a.z)[0];
     go(next?.view.path ?? "/");
   };
   /** With no window left to take it, keyboard focus goes back to the dock instead of nowhere. */
   const focusDock = (id: string) => {
-    if (wins.some((win) => win.view.id !== id && !win.minimized)) return;
+    if (wins.some((win) => win.view.id !== id && showing(win))) return;
     const app = wins.find((win) => win.view.id === id)?.view.app ?? "about";
     requestAnimationFrame(() =>
       document
@@ -197,18 +209,18 @@ export function Desktop() {
     );
   };
   const close = (id: string) => {
+    update(id, { closing: true });
     leave(id);
     focusDock(id);
-    setWins((current) => current.filter((win) => win.view.id !== id));
   };
   const minimize = (id: string) => {
     update(id, { minimized: true });
     leave(id);
     focusDock(id);
   };
-  const front = wins.find((win) => win.view.id === view?.id && !win.minimized);
+  const front = wins.find((win) => win.view.id === view?.id && showing(win));
   const showDesktop = () => {
-    setWins((current) => current.map((win) => ({ ...win, minimized: true })));
+    setWins((current) => current.map((win) => (win.closing ? win : { ...win, minimized: true })));
     go("/");
   };
 
@@ -310,6 +322,11 @@ export function Desktop() {
                   go(win.view.path, true);
                 }}
                 onClose={() => close(win.view.id)}
+                onClosed={() =>
+                  setWins((current) =>
+                    current.filter((item) => item.view.id !== win.view.id || !item.closing),
+                  )
+                }
                 onMinimize={() => minimize(win.view.id)}
                 onLayout={(layout, box) => update(win.view.id, box ? { layout, box } : { layout })}
                 onSnapPreview={setSnap}
@@ -525,8 +542,36 @@ function Dock({
     return () => cancelAnimationFrame(frame.current);
   }, [wins]);
 
-  const running = (id: string) => wins.some((win) => win.view.app === id);
+  // Icons slide over to make room for a minimized window, and back when it leaves.
   const minimized = wins.filter((win) => win.minimized);
+  const spots = useRef<{ width: number; lefts: Map<Element, number> } | null>(null);
+  useLayoutEffect(() => {
+    const tray = dock.current!;
+    const width = tray.offsetWidth;
+    // Measured from the middle, which stays put when the browser is resized.
+    const lefts = new Map(
+      [...tray.children].map((child) => [child, (child as HTMLElement).offsetLeft - width / 2]),
+    );
+    const before = spots.current;
+    spots.current = { width, lefts };
+    if (!before || before.width === width || reducedMotion()) return;
+    // Added to whatever is still moving, so several windows leaving at once never make it jump.
+    const slide = { duration: 360, easing: EASE, composite: "add" } as const;
+    lefts.forEach((left, child) => {
+      const moved = (before.lefts.get(child) ?? left) - left;
+      if (moved)
+        child.animate(
+          [{ transform: `translateX(${moved}px)` }, { transform: "translateX(0)" }],
+          slide,
+        );
+    });
+    tray.animate([{ transform: `scaleX(${before.width / width})` }, { transform: "scaleX(1)" }], {
+      ...slide,
+      pseudoElement: "::before",
+    });
+  }, [minimized.length]);
+
+  const running = (id: string) => wins.some((win) => win.view.app === id);
   const item = `os-dock-item ${focusRing}`;
   return (
     <nav aria-label="Dock" className="os-dock-row">

@@ -324,6 +324,21 @@
 .os-window[data-dragging] {
   will-change: transform;
 }
+/* In front of the dock while it turns into an icon there, or out of one. */
+.os-window[data-flying],
+.os-ghost {
+  z-index: 100001 !important;
+}
+.os-window[aria-hidden="true"] {
+  pointer-events: none;
+}
+.os-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
 /* Minimized. The contents keep their layout but stop being drawn, so they come back instantly. */
 .os-window[data-stowed] {
   opacity: 0;

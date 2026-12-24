@@ -1,6 +1,6 @@
 export type Box = { left: number; top: number; width: number; height: number };
 
-const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
+export const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Run at most once a frame with the latest arguments. `flush` applies a waiting call right away. */
@@ -35,10 +35,10 @@ export function settle(element: HTMLElement) {
   running.get(element)?.cancel();
   running.delete(element);
 }
-const running = new WeakMap<HTMLElement, Animation>();
+export const running = new WeakMap<HTMLElement, { cancel: () => void }>();
 
 /** Resolves to whether it got to finish; false means something newer took over. */
-function play(
+export function play(
   element: HTMLElement,
   frames: Keyframe[],
   duration: number,
@@ -57,51 +57,11 @@ function play(
   );
 }
 
-const fade = (element: HTMLElement, from: number, to: number) =>
+export const fade = (element: HTMLElement, from: number, to: number) =>
   play(element, [{ opacity: from }, { opacity: to }], 140, {
     easing: "ease-out",
     leaving: to === 0,
   });
-
-/** Grow from the icon that opened it, or settle in place when there isn't one. */
-export function openFrom(element: HTMLElement, origin: Box | null) {
-  if (reducedMotion()) return fade(element, 0, 1);
-  if (!origin)
-    return play(
-      element,
-      [
-        { transform: "translateY(12px) scale(0.96)", opacity: 0 },
-        { transform: "none", opacity: 1 },
-      ],
-      260,
-    );
-  settle(element);
-  const start = { transform: offset(origin, element.getBoundingClientRect()), opacity: 0 };
-  return play(
-    element,
-    [start, { opacity: 1, offset: 0.35 }, { transform: "none", opacity: 1 }],
-    360,
-  );
-}
-
-export function closeInto(element: HTMLElement, target: Box | null) {
-  if (reducedMotion()) return fade(element, 1, 0);
-  if (!target)
-    return play(element, [{ opacity: 1 }, { transform: "scale(0.95)", opacity: 0 }], 160, {
-      easing: "ease-out",
-      leaving: true,
-    });
-  return play(
-    element,
-    [
-      { opacity: 1 },
-      { opacity: 1, offset: 0.5 },
-      { transform: offset(target, element.getBoundingClientRect()), opacity: 0 },
-    ],
-    320,
-    { leaving: true },
-  );
-}
 
 /** Animate a layout that has already changed, starting from where the element was on screen. */
 export function moveFrom(element: HTMLElement, from: Box) {
